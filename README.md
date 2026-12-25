@@ -1,5 +1,8 @@
 # AICX OS 0.4 (Bastion) — 当前主线
 
+> **下载**：[GitHub Releases v0.4.0](https://github.com/OrgMialow/AICX-OS/releases/tag/v0.4.0)
+> 包含完整 VMware 系统镜像、源代码 ZIP、精简 VMware 套件和 Linux 6.6.70 内核补丁。
+
 当前交付版本是 **AICX OS 0.4（Bastion，AICX Linux 6.6.70-aicx0.4）**：在 0.3 信任层的基础上，将每任务能力掩码与可切换全局防护策略落到 Linux 6.6.70 内核源码，形成可审计、可主动响应的能力内核：
 
 - 每任务 64 位能力掩码：`trust_admin`、`module`、`debug`、`mount`、`perfmon`、`rawio`、`jit`、`kernel_fs`（`CAP_ALL=0xff`）。
