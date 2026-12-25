@@ -1,0 +1,13 @@
+[Unit]
+Description=AICX kernel trust layer boot report
+After=systemd-modules-load.service systemd-sysctl.service
+Before=display-manager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/aicx-kernel-report
+RemainAfterExit=yes
+StandardOutput=journal
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,36 @@
+<!-- AICX keybindings -->
+    <keybind key="A-Return">
+      <action name="Execute">
+        <command>sh -c 'if pgrep -x xterm >/dev/null; then pkill -x xterm; else /usr/bin/aicx term &amp; fi'</command>
+      </action>
+    </keybind>
+    <keybind key="A-t">
+      <action name="Execute">
+        <command>sh -c 'if pgrep -x xterm >/dev/null; then pkill -x xterm; else /usr/bin/aicx term &amp; fi'</command>
+      </action>
+    </keybind>
+    <keybind key="A-b">
+      <action name="Execute">
+        <command>sh -c 'pgrep -f "/opt/aicx/browser/aicx" >/dev/null || /usr/bin/aicx-browser &amp;'</command>
+      </action>
+    </keybind>
+    <keybind key="A-p">
+      <action name="Execute">
+        <command>/usr/bin/aicx monitor</command>
+      </action>
+    </keybind>
+    <keybind key="A-d">
+      <action name="Execute">
+        <command>/usr/bin/aicx dev</command>
+      </action>
+    </keybind>
+    <keybind key="A-c">
+      <action name="Execute">
+        <command>/usr/bin/aicx control</command>
+      </action>
+    </keybind>
+    <keybind key="A-s">
+      <action name="Execute">
+        <command>/usr/bin/aicx settings</command>
+      </action>
+    </keybind>

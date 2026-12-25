@@ -1,0 +1,62 @@
+# AICX OS 深空蓝窗口主题
+border.width: 1
+padding.width: 4
+padding.height: 4
+window.handle.width: 0
+window.client.padding.width: 0
+window.client.padding.height: 0
+menu.overlap: 2
+*.justify: center
+
+menu.border.color: #1d3557
+menu.border.width: 1
+menu.title.bg: flat solid
+menu.title.bg.color: #0e1b33
+menu.title.text.color: #e6f0ff
+menu.items.bg: flat solid
+menu.items.bg.color: #0a1428
+menu.items.text.color: #dbe8ff
+menu.items.disabled.text.color: #61708a
+menu.items.active.bg: flat solid
+menu.items.active.bg.color: #1b3f73
+menu.items.active.text.color: #ffffff
+menu.separator.width: 1
+menu.separator.padding.width: 0
+menu.separator.padding.height: 3
+menu.separator.color: #1d3557
+
+window.*.border.color: #1d3557
+window.*.handle.bg: flat solid
+window.*.handle.bg.color: #0c1730
+window.*.grip.bg: flat solid
+window.*.grip.bg.color: #0c1730
+
+window.active.title.bg: flat solid
+window.active.title.bg.color: #0e1c36
+window.active.title.separator.color: #274e85
+window.active.label.bg: parentrelative
+window.active.label.text.color: #e8f1ff
+window.active.button.*.bg: flat solid
+window.active.button.*.bg.color: #0e1c36
+window.active.button.*.bg.border.color: #274e85
+window.active.button.*.image.color: #b8d4ff
+window.active.button.hover.bg.color: #1a3f72
+window.active.button.hover.image.color: #ffffff
+window.active.button.pressed.bg: flat solid
+window.active.button.pressed.bg.color: #2a5c9e
+window.active.button.pressed.image.color: #ffffff
+
+window.inactive.title.bg: flat solid
+window.inactive.title.bg.color: #081226
+window.inactive.title.separator.color: #152945
+window.inactive.label.bg: parentrelative
+window.inactive.label.text.color: #7086a8
+window.inactive.button.*.bg: flat solid
+window.inactive.button.*.bg.color: #081226
+window.inactive.button.*.bg.border.color: #152945
+window.inactive.button.*.image.color: #637a9c
+window.inactive.button.hover.bg.color: #102542
+window.inactive.button.hover.image.color: #b8d4ff
+window.inactive.button.pressed.bg: flat solid
+window.inactive.button.pressed.bg.color: #19365f
+window.inactive.button.pressed.image.color: #e8f1ff

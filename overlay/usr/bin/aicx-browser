@@ -1,0 +1,13 @@
+#!/bin/sh
+# AICX Browser launcher: use hardware GPU when a DRM render node exists,
+# otherwise fall back to stable software rendering.
+if [ -e /dev/dri/renderD128 ]; then
+  GPU_FLAGS="--ignore-gpu-blocklist --enable-gpu-rasterization --enable-zero-copy --enable-smooth-scrolling"
+else
+  GPU_FLAGS="--disable-gpu"
+fi
+exec /opt/aicx/browser/aicx --no-sandbox --disable-dev-shm-usage --password-store=basic \
+  --disable-features=CalculateNativeWinOcclusion,Translate,MediaRouter,OptimizationHints,InterestFeedContentSuggestions \
+  --disable-background-networking --disable-component-update --disable-sync --disable-default-apps --no-first-run \
+  --disk-cache-size=134217728 --js-flags="--max-old-space-size=512" \
+  $GPU_FLAGS "$@" >/tmp/aicx-browser.log 2>&1

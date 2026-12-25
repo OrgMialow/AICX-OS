@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=AICX 设置
+Name[zh_CN]=AICX 设置
+GenericName=系统设置中心
+Comment=壁纸、任务栏与系统信息设置
+Exec=/usr/bin/aicx-settings
+Icon=aicx-settings
+Terminal=false
+Categories=Settings;DesktopSettings;
+StartupNotify=true
+StartupWMClass=AICX 设置

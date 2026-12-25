@@ -1,0 +1,2 @@
+LABEL=AICXROOT  /      ext4  rw,noatime,errors=remount-ro  0 1
+LABEL=AICXBOOT  /boot  vfat  umask=0077,noatime             0 2

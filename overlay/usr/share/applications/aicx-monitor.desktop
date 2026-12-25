@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=进程管理器
+Name[zh_CN]=进程管理器
+GenericName=系统监视器
+Comment=在新窗口中查看并管理正在运行的进程
+Exec=/usr/bin/aicx monitor
+Icon=aicx-monitor
+Terminal=false
+Categories=System;Monitor;
+StartupNotify=true
+StartupWMClass=XTerm

@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=控制中心
+Name[zh_CN]=控制中心
+Name[en_US]=Control Center
+GenericName=系统控制中心
+Comment=系统概览与 AICX 进程管理（PID 槽位 0–65535）
+Exec=/usr/bin/aicx-control-center
+Icon=aicx-control
+Terminal=false
+Categories=System;Monitor;
+StartupNotify=true
+StartupWMClass=AICX 控制中心

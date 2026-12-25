@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=文件管理器
+Name[zh_CN]=文件管理器
+GenericName=文件浏览器
+Comment=浏览本机文件和文件夹
+Exec=pcmanfm
+Icon=aicx-files
+Terminal=false
+Categories=System;FileManager;
+StartupNotify=true

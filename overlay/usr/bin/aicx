@@ -1,0 +1,157 @@
+#!/bin/sh
+# AICX OS 0.4 (Bastion) command line helper
+VERSION="AICX OS 0.4（Bastion）— AICX Linux 6.6.70-aicx0.4 能力内核 + AICX 用户空间"
+vct_env() {
+    [ -f /etc/aicx/vct.env ] && . /etc/aicx/vct.env
+}
+case "$1" in
+  ver|version)
+    echo "$VERSION"
+    ;;
+  help|--help|-h|"")
+    cat <<'EOF'
+AICX OS 0.4（Bastion）命令：
+  aicx ver                  显示系统版本
+  aicx status               显示系统、AICX 内核、能力/策略、网络与 VCT 身份
+  aicx trust ...            查看/管理信任级别、能力掩码、防护策略与审计
+  aicx shield ...           同 aicx trust（防护控制快捷入口）
+  aicx browser [参数...]     启动 AICX 浏览器
+  aicx term                 打开 AICX 终端
+  aicx control              打开 AICX 控制中心（系统概览 + 进程管理）
+  aicx shortcut [参数]      创建桌面快捷方式（图形界面；--create 可直接创建）
+  aicx monitor              在新窗口中打开 AICX 进程管理器
+  aicx settings             打开 AICX 系统设置中心
+  aicx dev                  打开开发者终端（进入 ~/dev 工作区）
+  aicx devcheck             打开开发者工具链自检
+  aicx vct ...              运行 VCT 加密网络工具
+  aicx vct id               显示本机 UID / 配对码 / 端口
+  aicx net                  显示网络地址与默认路由
+  aicx poweroff|reboot      关机 / 重启
+桌面快捷键：
+  Alt+Enter                 打开或关闭 AICX 终端
+  Alt+B                     重新打开 AICX 浏览器
+  Alt+S                     打开 AICX 系统设置中心
+  Alt+D                     打开 AICX 开发者终端
+  Alt+C                     打开 AICX 控制中心
+EOF
+    ;;
+  status)
+    echo "$VERSION"
+    echo "主机名   : $(hostname)"
+    echo "内核     : $(uname -r)"
+    if [ -r /proc/aicx ]; then
+      echo "AICX 内核: $(sed -n 's/^release: //p' /proc/aicx | head -1) / LSM $(sed -n 's/^lsm: //p' /proc/aicx | head -1)"
+      echo "信任级别 : $(sed -n 's/^current_trust_name: //p' /proc/aicx | head -1)"
+      echo "能力掩码 : $(sed -n 's/^current_caps_names: //p' /proc/aicx | head -1)"
+      echo "防护策略 : $(sed -n 's/^policy_names: //p' /proc/aicx | head -1)"
+    fi
+    vct_env
+    echo "VCT UID  : ${AICX_UID:-未设置}"
+    echo "VCT 配对码: ${AICX_PIN:-未设置}"
+    echo "VCT 端口 : ${AICX_PORT:-7710}"
+    ip -brief addr 2>/dev/null || true
+    ;;
+  browser)
+    shift
+    exec /usr/bin/aicx-browser "$@"
+    ;;
+  control|center|控制中心)
+    if [ -n "$DISPLAY" ]; then
+      if command -v wmctrl >/dev/null 2>&1 && wmctrl -a "AICX 控制中心" 2>/dev/null; then exit 0; fi
+      /usr/bin/aicx-control-center >/dev/null 2>&1 &
+      exit 0
+    fi
+    exec /usr/bin/aicx-control-center
+    ;;
+  shortcut|快捷方式)
+    shift
+    if [ -n "$DISPLAY" ] || [ "$1" = "--create" ]; then
+      exec /usr/bin/aicx-shortcut "$@"
+    fi
+    exec /usr/bin/aicx-shortcut "$@"
+    ;;
+  settings|设置)
+    if [ -n "$DISPLAY" ]; then
+      if command -v wmctrl >/dev/null 2>&1 && wmctrl -a "AICX 设置" 2>/dev/null; then exit 0; fi
+      /usr/bin/aicx-settings >/dev/null 2>&1 &
+      exit 0
+    fi
+    exec /usr/bin/aicx-settings
+    ;;
+  dev|developer|开发者)
+    if [ -n "$DISPLAY" ]; then
+      if command -v wmctrl >/dev/null 2>&1 && wmctrl -a "AICX 开发者终端" 2>/dev/null; then exit 0; fi
+      mkdir -p /home/aicx/dev
+      xterm -title "AICX 开发者终端" -geometry 112x32+90+70 -fa "DejaVu Sans Mono" -fd "Noto Sans Mono CJK SC" -fs 11 -bg "#0b1020" -fg "#e2e8f0" -xrm 'XTerm*iconHint: /usr/share/pixmaps/aicx-terminal-white.xpm' -e /usr/bin/aicx-dev >/dev/null 2>&1 &
+      exit 0
+    fi
+    exec /usr/bin/aicx-dev
+    ;;
+  devcheck|开发者自检)
+    if [ -n "$DISPLAY" ]; then
+      if command -v wmctrl >/dev/null 2>&1 && wmctrl -a "AICX 开发者终端" 2>/dev/null; then exit 0; fi
+      xterm -title "AICX 开发者终端" -geometry 112x32+90+70 -fa "DejaVu Sans Mono" -fd "Noto Sans Mono CJK SC" -fs 11 -bg "#0b1020" -fg "#e2e8f0" -xrm 'XTerm*iconHint: /usr/share/pixmaps/aicx-terminal-white.xpm' -e /usr/bin/aicx-dev check-bash >/dev/null 2>&1 &
+      exit 0
+    fi
+    exec /usr/bin/aicx-dev check
+    ;;
+  term|terminal)
+    exec xterm -title "AICX 终端" -geometry 110x32+80+80 -fa "DejaVu Sans Mono" -fd "Noto Sans Mono CJK SC" -fs 11 -bg "#0b1020" -fg "#e2e8f0" -xrm 'XTerm*iconHint: /usr/share/pixmaps/aicx-terminal-white.xpm' -e /usr/bin/aicx-terminal
+    ;;
+  monitor|top|htop|taskmgr|任务管理器|进程管理器)
+    if [ -n "$DISPLAY" ]; then
+      if command -v wmctrl >/dev/null 2>&1 && wmctrl -a "AICX 进程管理器" 2>/dev/null; then
+        exit 0
+      fi
+      xterm -title "AICX 进程管理器" -geometry 116x34+90+60 -fa "DejaVu Sans Mono" -fd "Noto Sans Mono CJK SC" -fs 11 -bg "#0b1020" -fg "#e2e8f0" -xrm 'XTerm*iconHint: /usr/share/pixmaps/aicx-terminal-white.xpm' -e htop >/dev/null 2>&1 &
+      exit 0
+    fi
+    exec htop
+    ;;
+  vct)
+    shift
+    if [ "$1" = "id" ] || [ "$#" -eq 0 ]; then
+      vct_env
+      echo "VCT UID   : ${AICX_UID:-0x00000000A1C00001}"
+      echo "VCT 配对码: ${AICX_PIN:-483920}"
+      echo "VCT 端口  : ${AICX_PORT:-7710}"
+      echo "连接示例: aicx vct ping --peer <对端地址> --peer-uid <对端UID> --pin <配对码>"
+      echo "运行状态: $(systemctl is-active aicx-vctd 2>/dev/null || true)"
+    else
+      exec /usr/local/bin/vctd "$@"
+    fi
+    ;;
+  trust|内核信任)
+    shift
+    exec /usr/bin/aicx-trust "$@"
+    ;;
+  shield|防护)
+    shift
+    if [ "$#" -eq 0 ]; then
+      /usr/bin/aicx-trust version
+      /usr/bin/aicx-trust get 0
+      /usr/bin/aicx-trust caps
+      /usr/bin/aicx-trust policy
+      exit 0
+    fi
+    if [ "$1" = "status" ]; then
+      shift
+      exec /usr/bin/aicx-trust policy "$@"
+    fi
+    exec /usr/bin/aicx-trust "$@"
+    ;;
+  net)
+    ip -brief addr 2>/dev/null || true
+    ip route 2>/dev/null || true
+    ;;
+  poweroff)
+    exec systemctl poweroff
+    ;;
+  reboot)
+    exec systemctl reboot
+    ;;
+  *)
+    echo "aicx：未知命令“$1”（请尝试 aicx help）" >&2
+    exit 2
+    ;;
+esac

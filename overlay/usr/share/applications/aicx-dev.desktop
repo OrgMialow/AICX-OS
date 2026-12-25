@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=AICX 开发者工具
+Name[zh_CN]=AICX 开发者工具
+GenericName=开发者工作区
+Comment=打开开发者终端、示例工程与工具链自检
+Exec=/usr/bin/aicx-dev
+Icon=aicx-dev
+Terminal=false
+Categories=System;Development;Utility;
+StartupNotify=true

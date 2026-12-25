@@ -1,0 +1,10 @@
+PRETTY_NAME="AICX OS 0.4 (Bastion)"
+NAME="AICX OS"
+VERSION_ID="0.4"
+VERSION="0.4 (Bastion — Capability Kernel)"
+VERSION_CODENAME=bookworm
+ID=aicx
+ID_LIKE=debian
+HOME_URL="https://natity.org"
+SUPPORT_URL="https://natity.org"
+BUG_REPORT_URL="https://natity.org"

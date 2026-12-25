@@ -1,0 +1,41 @@
+<!DOCTYPE Menu PUBLIC "-//freedesktop//DTD Menu 1.0//EN"
+ "http://www.freedesktop.org/standards/menu-spec/1.0/menu.dtd">
+<Menu>
+  <Name>Applications</Name>
+  <Directory>aicx-applications.directory</Directory>
+  <DefaultAppDirs/>
+  <DefaultDirectoryDirs/>
+  <Include>
+    <Filename>aicx-control.desktop</Filename>
+  </Include>
+  <Include>
+    <Filename>aicx-settings.desktop</Filename>
+  </Include>
+  <Include>
+    <Filename>aicx-browser.desktop</Filename>
+  </Include>
+  <Include>
+    <Filename>aicx-terminal.desktop</Filename>
+  </Include>
+  <Include>
+    <Filename>aicx-files.desktop</Filename>
+  </Include>
+  <Include>
+    <Filename>aicx-monitor.desktop</Filename>
+  </Include>
+  <Include>
+    <Filename>aicx-dev.desktop</Filename>
+  </Include>
+  <Menu>
+    <Name>电源</Name>
+    <Directory>aicx-power.directory</Directory>
+    <Include>
+      <Filename>aicx-reboot.desktop</Filename>
+      <Filename>aicx-shutdown.desktop</Filename>
+    </Include>
+  </Menu>
+  <Layout>
+    <Merge type="files"/>
+    <Merge type="menus"/>
+  </Layout>
+</Menu>

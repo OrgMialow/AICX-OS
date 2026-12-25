@@ -1,0 +1,29 @@
+#!/bin/sh
+# AICX 窗口边界守卫：任何应用窗口都不大于桌面可用区域，并被限制在屏幕内。
+export DISPLAY=:0
+while true; do
+  read W H <<EOF2
+$(xdotool getdisplaygeometry 2>/dev/null || echo "1024 768")
+EOF2
+  [ -n "$W" ] || { sleep 1; continue; }
+  # 底部任务栏高度 40px，窗口内容区最大不超过桌面剩余高度
+  MAXH=$((H - 40))
+  wmctrl -l -G 2>/dev/null | while read -r id desk x y w h rest; do
+    case "$id" in 0x*) ;; *) continue;; esac
+    [ "${w:-0}" -le 1 ] && continue
+    [ "${h:-0}" -le 1 ] && continue
+    t=$(xprop -id "$id" _NET_WM_WINDOW_TYPE 2>/dev/null)
+    case "$t" in *DOCK*|*DESKTOP*|*MENU*|*TOOLBAR*|*SPLASH*) continue;; esac
+    nw=$w; nh=$h; nx=$x; ny=$y
+    [ "$nw" -gt "$W" ] && nw=$W
+    [ "$nh" -gt "$MAXH" ] && nh=$MAXH
+    [ "$nx" -lt 0 ] && nx=0
+    [ "$ny" -lt 0 ] && ny=0
+    [ $((nx + nw)) -gt "$W" ] && nx=$((W - nw))
+    [ $((ny + nh)) -gt "$MAXH" ] && ny=$((MAXH - nh))
+    if [ "$nw" != "$w" ] || [ "$nh" != "$h" ] || [ "$nx" != "$x" ] || [ "$ny" != "$y" ]; then
+      wmctrl -i -r "$id" -e 0,"$nx","$ny","$nw","$nh" 2>/dev/null || true
+    fi
+  done
+  sleep 0.4
+done

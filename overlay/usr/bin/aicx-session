@@ -1,0 +1,25 @@
+#!/bin/sh
+# AICX 桌面会话：终端为主窗口，浏览器为附属应用；单桌面、窗口不超出桌面。
+export DISPLAY=:0
+xsetroot -solid '#0b1020' 2>/dev/null || true
+openbox --config-file /home/aicx/.config/openbox/rc.xml >/tmp/openbox.log 2>&1 &
+OB_PID=$!
+sleep 0.7
+if command -v pcmanfm >/dev/null 2>&1; then
+  pcmanfm --desktop --profile=aicx >/tmp/pcmanfm.log 2>&1 &
+  ( sleep 1.5; pcmanfm --set-wallpaper=/usr/share/backgrounds/aicx/aicx-nexus-ring.png >/dev/null 2>&1 || true ) &
+  sleep 0.4
+fi
+if command -v lxpanel >/dev/null 2>&1; then
+  lxpanel --profile aicx >/tmp/lxpanel.log 2>&1 &
+  sleep 0.7
+fi
+# 窗口大小守卫：窗口不得大于桌面，不得拖出显示器
+/usr/bin/aicx-window-guard >/tmp/aicx-window-guard.log 2>&1 &
+# 终端是主窗口：会话启动即打开并最大化；浏览器只作为桌面图标/快捷键的附属应用
+/usr/bin/aicx term >/tmp/aicx-term.log 2>&1 &
+sleep 1.8
+if command -v wmctrl >/dev/null 2>&1; then
+  wmctrl -r "AICX 终端" -b add,maximized_vert,maximized_horz 2>/dev/null || true
+fi
+wait $OB_PID

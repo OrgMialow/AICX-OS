@@ -1,0 +1,10 @@
+AICX OS 0.4 (Bastion) 变更记录
+- 内核升级为 AICX Linux 6.6.70-aicx0.4，ABI 0x000400，release AICX Linux 0.4
+- 新增每任务 64 位能力掩码（trust_admin/module/debug/mount/perfmon/rawio/jit/kernel_fs）与继承/清零规则
+- 新增可切换全局防护策略 fs/wx/mount/perfmon/rawnet/debug/lockdown，默认 0x1d、strict 0x3f
+- 新增 LSM 拦截：W^X 映射、/proc/kcore 等内核接口、mount/remount/pivot_root、perf_event_open、AF_PACKET raw socket、严格 ptrace 隔离
+- 新增主动 quarantine（撤权 + SIGKILL + 审计），64 条审计环
+- 新增系统调用 551..554（caps_get/caps_set/policy_get/policy_set），累计 548..554 共 7 个
+- 更新 /proc/aicx 控制面、aicx-trust 用户态工具、系统文案与开机内核报告到 0.4
+- initramfs 自测扩展到 105 项断言，105 PASS / 0 FAIL
+- 本地 Windows VMware 冷水启动验证通过，0.3→0.4 增量补丁 929 grains 写入成功

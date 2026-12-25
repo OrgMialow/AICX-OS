@@ -1,0 +1,7 @@
+#!/bin/sh
+clear 2>/dev/null || true
+cat /etc/aicx/banner 2>/dev/null || cat /etc/issue 2>/dev/null
+echo
+echo "AICX底层终端—输入'aicx help'查看命令，'exit'关闭终端。"
+echo
+exec /bin/bash -l

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=关机
+Name[zh_CN]=关机
+Comment=关闭 AICX 系统
+Exec=systemctl poweroff
+Icon=system-shutdown
+Terminal=false
+Categories=System;

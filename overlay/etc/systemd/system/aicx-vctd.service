@@ -1,0 +1,13 @@
+[Unit]
+Description=AICX VCT encrypted datagram listener
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/aicx-vct-start
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

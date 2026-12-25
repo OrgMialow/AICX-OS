@@ -1,0 +1,27 @@
+#!/bin/sh
+# AICX kernel trust/capability layer boot report: journal + /var/log + serial.
+LOG=/var/log/aicx-kernel.log
+OUT=/run/aicx-kernel-report.txt
+{
+  echo "AICX_KERNEL_REPORT_BEGIN"
+  echo "uname: $(uname -srmo)"
+  if [ -x /usr/bin/aicx-trust ]; then
+    echo "abi: $(/usr/bin/aicx-trust version 2>&1)"
+    echo "init: $(/usr/bin/aicx-trust get 1 2>&1)"
+    echo "self: $(/usr/bin/aicx-trust get 0 2>&1)"
+    echo "caps: $(/usr/bin/aicx-trust caps 1 2>&1)"
+    echo "policy: $(/usr/bin/aicx-trust policy 2>&1)"
+  fi
+  if [ -r /proc/aicx ]; then
+    sed -n '1,48p' /proc/aicx
+  else
+    echo "proc_aicx: missing"
+  fi
+  echo "AICX_KERNEL_REPORT_END"
+} > "$OUT" 2>&1
+cp "$OUT" "$LOG" 2>/dev/null || true
+cat "$OUT"
+if [ -w /dev/ttyS0 ]; then
+  cat "$OUT" > /dev/ttyS0
+fi
+exit 0

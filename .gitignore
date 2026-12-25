@@ -1,0 +1,7 @@
+*.vmdk
+*.raw
+*.img
+*.iso
+*.zip
+*.tar.gz
+!docs/*.png

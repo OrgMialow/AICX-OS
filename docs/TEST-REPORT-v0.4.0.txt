@@ -1,0 +1,101 @@
+AICX OS 0.4（AICX Linux 6.6.70-aicx0.4，Bastion）测试报告
+=====================================================================
+测试日期：2026-12-25（Asia/Shanghai）
+测试对象：AICX OS 0.4 能力内核 + 用户态 aicx-trust + 交付 VMDK
+测试方式：云主机 QEMU 6.2 内核 initramfs 自测 + 本地 Windows VMware Workstation 实机冷启动
+
+1. 内核编译
+  · 源码基座：Linux 6.6.70 官方源码 + build/AICX-Linux-0.4-linux-6.6.70.patch
+  · 补丁范围：12 个文件（6 个修改 + 6 个新增），补丁 1743 行；
+    Makefile、include/linux/syscalls.h、kernel/Makefile、security/Kconfig、security/Makefile、
+    arch/x86/entry/syscalls/syscall_64.tbl；新增 include/linux/aicx.h、kernel/aicx.c、
+    security/aicx/{Kconfig,Makefile,aicx_lsm.c}、arch/x86/configs/aicx_defconfig
+  · 源码规模：include/linux/aicx.h 157 行；kernel/aicx.c 609 行；
+    security/aicx/aicx_lsm.c 547 行；tests/aicx-linux/aicx_init.c 663 行；
+    tools/aicx-trust.c 406 行
+  · 结果：成功生成 work/vmlinuz-aicx（12 MiB 级 bzImage），
+    内核版本 6.6.70-aicx0.4 #2 SMP PREEMPT_DYNAMIC Fri Dec 25 18:04:20 +08 2026
+  · 关键配置：CONFIG_SECURITY_AICX=y、CONFIG_LSM="aicx"、CONFIG_DRM_VMWGFX=y、
+    CONFIG_DRM_BOCHS=y、CONFIG_DRM_I915 未启用（缩短编译时间）
+  · 编译过程中修复的问题（如实记录）：
+    - kernel/aicx.c:95 const task 指针类型告警，改为 task_pid_nr((struct task_struct *)task)
+    - security/aicx/aicx_lsm.c 误包含不存在的 <uapi/linux/lsm.h> 并误用 6.8+ 的 struct lsm_id，
+      改回 6.6 的 security_add_hooks(hooks, ARRAY_SIZE(hooks), "aicx")
+    - 关闭不需要的 CONFIG_DRM_I915 后完成内核编译，保留 VMware 用的 VMWGFX/BOCHS
+
+2. Initramfs 内核自测（QEMU）
+  · 断言总数：105；结果：105 PASS / 0 FAIL
+  · 最终标记：AICX_LINUX_SELFTEST: PASS
+  · 内核日志关键行：
+      [    0.000000] Linux version 6.6.70-aicx0.4 ... #2 SMP PREEMPT_DYNAMIC ...
+      [    0.192259] AICX: LSM 0.4 (Bastion) initialized, policy=0x1d
+      [    1.119561] AICX_SELFTEST: PASS
+      [    1.119626] AICX: /proc/aicx ready, release=AICX Linux 0.4 abi=0x000400
+  · 覆盖内容（按功能分组）：
+    - ABI 与初始态：548 返回 0x000400；PID 1/init 为 developer 且 CAP_ALL=0xff；
+      默认策略 0x1d 生效
+    - 信任与能力控制：/proc/aicx trust/grant/demote/caps 写入生效；降权清零能力、授权恢复；
+      非法 trust/caps/policy 掩码返回 EINVAL；PID 1 锚点不可降级；user 不能自我提权
+    - 默认策略拦截：无 CAP_RAWIO 时 fs_guard 拦截 /proc/kcore（测试路径）与 modprobe，
+      perf_event_open 需 CAP_PERFMON，mount 需 CAP_MOUNT，AF_PACKET raw socket 需 CAP_RAWIO；
+      计数与审计环记录各项拒绝
+    - 授权放行：给子进程授予 rawio/kernel_fs/perfmon/mount 后，上述对应操作均被允许
+    - strict 策略：W^X 拦截 RWX mprotect/mmap（CAP_JIT 可放行），RW->RX 转换允许；
+      debug_guard 拦截无 CAP_DEBUG 的同信任级别 ptrace；授予 CAP_DEBUG 后 ptrace 成功
+    - 主动 quarantine：隔离目标被 SIGKILL 并标记 untrusted/caps=0；隔离 PID 1 被拒绝
+    - 控制面与审计：/proc/aicx 输出 0.4 release/ABI/caps/policy；内核 late_init 自测 PASS；
+      64 条审计环包含 ptrace/module/kernel file/W^X/mount/perf/raw socket/quarantine/
+      caps/policy 记录
+    - 策略锁定：policy lockdown 置位并生效；锁定后 policy_set 与 /proc 写策略均被拒绝，
+      strict 策略保持生效
+  · 日志：work/aicx-linux-selftest.log（完整 105 项 PASS）
+  · 自测过程中修复的三处问题（如实记录）：
+    1) 模块加载测试误用 1 字节长度导致内层返回 -ENOEXEC 未进入 LSM hook，
+       改为 256 字节零缓冲触发 security_kernel_load_data，正确得到 EPERM
+    2) /proc/kcore 未被拦截：原 dentry 父链判断对匿名 proc 挂载根失效，改为按
+       file->f_path.mnt->mnt_sb->s_type->name 识别 proc/sysfs/devtmpfs，再按文件名匹配
+       kcore/kmsg/mem/kmem 与 modprobe/sysrq-trigger/core_pattern/uevent_helper
+    3) policy lockdown 原为 cur|LOCKDOWN，与测试期望不符；改为 STRICT|LOCKDOWN
+
+3. 交付 VMDK 与本地 Windows VMware 实机验证
+  · 介质：AICX-OS-v0.4.0-Bastion.vmdk（2.4 GB，monolithicSparse，4096 MiB IDE）
+  · 启动链：SeaBIOS → SYSLINUX（/vmlinuz + /syslinux.cfg）→ bzImage →
+    root=/dev/sda2（ext4）→ systemd → LXDE 桌面
+  · 本地环境：Windows 10/11 主机 + VMware Workstation；为避免旧 0.3 挂起状态冲突，
+    清理 .vmss/.vmem/*.lck 后冷启动，开机进入 0.4 桌面
+  · 本地串口日志（E:\AICX-OS\aicx-serial.log）中的 AICX 0.4 开机报告：
+      uname: Linux 6.6.70-aicx0.4 x86_64 GNU/Linux
+      abi: AICX kernel ABI 0x000400 (0.4.0)
+      init: pid=1 trust=2 (developer)
+      self: pid=141 trust=2 (developer)
+      caps: pid=1 caps=0x00000000000000ff (trust_admin,module,debug,mount,perfmon,rawio,jit,kernel_fs)
+      policy: policy=0x000000000000001d (fs_guard,mount_guard,perfmon_guard,rawnet_guard)
+      release: AICX Linux 0.4 / abi: 0x000400 / lsm: aicx
+      stat_allow: 395 / stat_exec_developer: 58 / stat_exec_user: 4
+      stat_selftest_pass: 1 / stat_selftest_fail: 0
+      stat_deny_rawnet: 4 / audit_count: 4
+      audit: seq=0..3 pid=103/117/127/133 event=11 trust=1 raw socket denied: missing_cap=rawio
+  · 结论：实机冷启动成功，桌面终端显示「AICX OS 0.4 (Bastion)」，底部任务栏保留
+    开始菜单 + 正在运行任务 + 时间；0.4 内核报告与 QEMU 自测一致
+  · 实拍图：aicx-v04-desktop.png（本地 VMware 实拍，裁去宿主弹窗区域；
+    全屏原图 E:\AICX-OS\aicx-taskbar-new.png 保留在本地）
+
+4. 0.3 → 0.4 VMDK 增量补丁验证
+  · 补丁格式：AICPATCH2 + 小端 count + 每项 (u32 raw grain 索引, u32 长度=65536, 65536 字节)
+  · 统计：基线 0.3 raw 与 0.4 raw 对比，929 个 64 KiB grain 变化，
+    未压缩 60,890,389 字节，gzip 13,382,804 字节
+  · 本地 E:\AICX-OS\restore4.ps1 将 raw grain 经 VMDK grain directory/table 映射为物理
+    sector 写入；restore4.log 记录：assembled vmdk len 2532179968、patch records 929、
+    patched OK unallocated=0（929 个 grain 在基线 VMDK 中均有分配）
+  · 写入后启动成功，串口报告与实拍见第 3 节；补丁文件：aicx-v04-v03.patch / .patch.gz
+
+5. 遗留问题与限制
+  · 本地测试 VMX（AICX-OS-v0.3.0-Kernel.vmx）未配置网卡：ethernet0.present=FALSE，
+    因此串口日志中 systemd-networkd 启动失败属于无网卡预期现象；0.4 默认 rawnet_guard
+    会拒绝无 CAP_RAWIO 的 raw socket，后续接入网络时需用 aicx-trust caps 给网络服务授权
+  · 本地已有 VMX 文件名仍为 0.3 风格，内部运行 0.4 内核；交付套件已提供
+    AICX-OS-v0.4.0-Bastion.vmx，新建虚拟机可直接使用
+  · 本地实拍图因宿主右下角 QQ 通知弹窗遮挡时间区域，交付图裁去右侧弹窗；终端 0.4 标题、
+    欢迎语、桌面与任务栏可见，内核完整报告以串口日志为准
+  · 本版仍是 BIOS/SYSLINUX + IDE 的单机原型，不含 UEFI/GRUB、完整安全认证体系或
+    完整官方内核树

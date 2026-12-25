@@ -1,0 +1,1743 @@
+--- a/Makefile
++++ b/Makefile
+@@ -2,7 +2,7 @@
+ VERSION = 6
+ PATCHLEVEL = 6
+ SUBLEVEL = 70
+-EXTRAVERSION =
++EXTRAVERSION = -aicx0.4
+ NAME = Pinguïn Aangedreven
+ 
+ # *DOCUMENTATION*
+--- /dev/null
++++ b/include/linux/aicx.h
+@@ -0,0 +1,158 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * AICX Linux kernel extensions.
++ *
++ * AICX adds an object-trust and capability layer on top of the standard
++ * Linux permission model.  Every task carries a trust level plus a 64-bit
++ * AICX capability mask.  The aicx LSM uses those labels to constrain
++ * ptrace, kernel module/kexec loading, mounts, perf events, raw sockets,
++ * W^X memory mappings and sensitive kernel control files.
++ *
++ * State is exposed through /proc/aicx and seven custom syscalls in the
++ * 548..554 range.
++ */
++#ifndef _LINUX_AICX_H
++#define _LINUX_AICX_H
++
++#include <linux/types.h>
++#include <linux/sched.h>
++
++struct seq_file;
++
++#define AICX_ABI_VERSION	0x000400
++#define AICX_RELEASE_NAME	"AICX Linux 0.4"
++#define AICX_SYSCALL_VERSION	548
++#define AICX_SYSCALL_TRUST_GET	549
++#define AICX_SYSCALL_TRUST_SET	550
++#define AICX_SYSCALL_CAPS_GET	551
++#define AICX_SYSCALL_CAPS_SET	552
++#define AICX_SYSCALL_POLICY_GET	553
++#define AICX_SYSCALL_POLICY_SET	554
++
++#define AICX_TRUST_UNTRUSTED	0
++#define AICX_TRUST_USER		1
++#define AICX_TRUST_DEVELOPER	2
++#define AICX_TRUST_MAX		AICX_TRUST_DEVELOPER
++
++/* Per-task AICX capabilities. */
++#define AICX_CAP_TRUST_ADMIN	(1ULL << 0)
++#define AICX_CAP_MODULE		(1ULL << 1)
++#define AICX_CAP_DEBUG		(1ULL << 2)
++#define AICX_CAP_MOUNT		(1ULL << 3)
++#define AICX_CAP_PERFMON	(1ULL << 4)
++#define AICX_CAP_RAWIO		(1ULL << 5)
++#define AICX_CAP_JIT		(1ULL << 6)
++#define AICX_CAP_KERNEL_FS	(1ULL << 7)
++#define AICX_CAP_ALL		(AICX_CAP_TRUST_ADMIN | AICX_CAP_MODULE | \
++				 AICX_CAP_DEBUG | AICX_CAP_MOUNT | \
++				 AICX_CAP_PERFMON | AICX_CAP_RAWIO | \
++				 AICX_CAP_JIT | AICX_CAP_KERNEL_FS)
++
++/* Global AICX policy flags. */
++#define AICX_POLICY_FS_GUARD		(1ULL << 0)
++#define AICX_POLICY_WX_GUARD		(1ULL << 1)
++#define AICX_POLICY_MOUNT_GUARD		(1ULL << 2)
++#define AICX_POLICY_PERFMON_GUARD	(1ULL << 3)
++#define AICX_POLICY_RAWNET_GUARD	(1ULL << 4)
++#define AICX_POLICY_DEBUG_GUARD		(1ULL << 5)
++#define AICX_POLICY_LOCKDOWN		(1ULL << 6)
++#define AICX_POLICY_ALL		(AICX_POLICY_FS_GUARD | AICX_POLICY_WX_GUARD | \
++				 AICX_POLICY_MOUNT_GUARD | \
++				 AICX_POLICY_PERFMON_GUARD | \
++				 AICX_POLICY_RAWNET_GUARD | \
++				 AICX_POLICY_DEBUG_GUARD | \
++				 AICX_POLICY_LOCKDOWN)
++#define AICX_POLICY_DEFAULT	(AICX_POLICY_FS_GUARD | \
++				 AICX_POLICY_MOUNT_GUARD | \
++				 AICX_POLICY_PERFMON_GUARD | \
++				 AICX_POLICY_RAWNET_GUARD)
++#define AICX_POLICY_STRICT	(AICX_POLICY_DEFAULT | AICX_POLICY_WX_GUARD | \
++				 AICX_POLICY_DEBUG_GUARD)
++
++/* Counters exposed in /proc/aicx */
++enum aicx_stat_id {
++	AICX_STAT_ALLOW = 0,
++	AICX_STAT_DENY_PTRACE,
++	AICX_STAT_DENY_MODULE,
++	AICX_STAT_DENY_PROC_WRITE,
++	AICX_STAT_DENY_TRUST_SET,
++	AICX_STAT_TRUST_SET,
++	AICX_STAT_EXEC_DEVELOPER,
++	AICX_STAT_EXEC_USER,
++	AICX_STAT_EXEC_UNTRUSTED,
++	AICX_STAT_PROC_READS,
++	AICX_STAT_SELFTEST_PASS,
++	AICX_STAT_SELFTEST_FAIL,
++	AICX_STAT_DENY_FILE,
++	AICX_STAT_DENY_WX,
++	AICX_STAT_DENY_MOUNT,
++	AICX_STAT_DENY_PERFMON,
++	AICX_STAT_DENY_RAWNET,
++	AICX_STAT_DENY_CAP,
++	AICX_STAT_CAP_SET,
++	AICX_STAT_POLICY_SET,
++	AICX_STAT_QUARANTINE,
++	AICX_STAT_MAX,
++};
++
++/* Audit events */
++enum aicx_audit_event {
++	AICX_EVT_TRUST_SET = 1,
++	AICX_EVT_DENY_PTRACE = 2,
++	AICX_EVT_DENY_MODULE = 3,
++	AICX_EVT_DENY_PROC = 4,
++	AICX_EVT_POLICY_LOAD = 5,
++	AICX_EVT_DENY_CAP = 6,
++	AICX_EVT_DENY_FILE = 7,
++	AICX_EVT_DENY_WX = 8,
++	AICX_EVT_DENY_MOUNT = 9,
++	AICX_EVT_DENY_PERFMON = 10,
++	AICX_EVT_DENY_RAWNET = 11,
++	AICX_EVT_CAP_SET = 12,
++	AICX_EVT_POLICY_SET = 13,
++	AICX_EVT_QUARANTINE = 14,
++};
++
++#ifdef CONFIG_SECURITY_AICX
++const char *aicx_trust_name(int level);
++int aicx_trust_parse(const char *name);
++int aicx_task_trust(const struct task_struct *task);
++int aicx_task_set_trust(struct task_struct *task, int level);
++bool aicx_is_developer(const struct task_struct *task);
++u64 aicx_task_caps(const struct task_struct *task);
++int aicx_task_set_caps(struct task_struct *task, u64 caps);
++bool aicx_task_has_cap(const struct task_struct *task, u64 cap);
++const char *aicx_cap_name(u64 cap);
++u64 aicx_policy_get(void);
++int aicx_policy_set(u64 policy);
++bool aicx_policy_locked(void);
++void aicx_audit(enum aicx_audit_event event, const struct task_struct *task,
++		const char *fmt, ...) __printf(3, 4);
++void aicx_stat_inc(enum aicx_stat_id id);
++unsigned long aicx_stat_read(enum aicx_stat_id id);
++int aicx_lsm_selftest(void);
++unsigned int aicx_audit_count(void);
++int aicx_audit_dump(struct seq_file *m);
++#else
++static inline const char *aicx_trust_name(int level) { return "disabled"; }
++static inline int aicx_trust_parse(const char *name) { return -EINVAL; }
++static inline int aicx_task_trust(const struct task_struct *task) { return -ENOSYS; }
++static inline int aicx_task_set_trust(struct task_struct *task, int level) { return -ENOSYS; }
++static inline bool aicx_is_developer(const struct task_struct *task) { return false; }
++static inline u64 aicx_task_caps(const struct task_struct *task) { return 0; }
++static inline int aicx_task_set_caps(struct task_struct *task, u64 caps) { return -ENOSYS; }
++static inline bool aicx_task_has_cap(const struct task_struct *task, u64 cap) { return false; }
++static inline const char *aicx_cap_name(u64 cap) { return "disabled"; }
++static inline u64 aicx_policy_get(void) { return 0; }
++static inline int aicx_policy_set(u64 policy) { return -ENOSYS; }
++static inline bool aicx_policy_locked(void) { return true; }
++static inline void aicx_audit(enum aicx_audit_event event,
++			      const struct task_struct *task, const char *fmt, ...) { }
++static inline void aicx_stat_inc(enum aicx_stat_id id) { }
++static inline unsigned long aicx_stat_read(enum aicx_stat_id id) { return 0; }
++static inline int aicx_lsm_selftest(void) { return 0; }
++static inline unsigned int aicx_audit_count(void) { return 0; }
++static inline int aicx_audit_dump(struct seq_file *m) { return 0; }
++#endif
++
++#endif /* _LINUX_AICX_H */
+\ No newline at end of file
+--- a/include/linux/syscalls.h
++++ b/include/linux/syscalls.h
+@@ -947,6 +947,13 @@
+ 		struct cachestat_range __user *cstat_range,
+ 		struct cachestat __user *cstat, unsigned int flags);
+ asmlinkage long sys_map_shadow_stack(unsigned long addr, unsigned long size, unsigned int flags);
++asmlinkage long sys_aicx_version(void);
++asmlinkage long sys_aicx_trust_get(pid_t pid);
++asmlinkage long sys_aicx_trust_set(pid_t pid, int level);
++asmlinkage long sys_aicx_caps_get(pid_t pid);
++asmlinkage long sys_aicx_caps_set(pid_t pid, unsigned long caps);
++asmlinkage long sys_aicx_policy_get(void);
++asmlinkage long sys_aicx_policy_set(unsigned long policy);
+ 
+ /*
+  * Architecture-specific system calls
+--- a/kernel/Makefile
++++ b/kernel/Makefile
+@@ -3,7 +3,7 @@
+ # Makefile for the linux kernel.
+ #
+ 
+-obj-y     = fork.o exec_domain.o panic.o \
++obj-y     = fork.o exec_domain.o panic.o aicx.o \
+ 	    cpu.o exit.o softirq.o resource.o \
+ 	    sysctl.o capability.o ptrace.o user.o \
+ 	    signal.o sys.o umh.o workqueue.o pid.o task_work.o \
+--- /dev/null
++++ b/kernel/aicx.c
+@@ -0,0 +1,610 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * AICX kernel control plane: /proc/aicx, audit ring, AICX syscalls.
++ *
++ * AICX 0.4 extends the 0.3 trust layer with a per-task capability mask,
++ * switchable hardening policy, W^X enforcement, kernel file/interface
++ * guards, perf/raw-socket gates and an active quarantine operation.
++ */
++#include <linux/aicx.h>
++#include <linux/kernel.h>
++#include <linux/init.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/uaccess.h>
++#include <linux/slab.h>
++#include <linux/string.h>
++#include <linux/errno.h>
++#include <linux/spinlock.h>
++#include <linux/timekeeping.h>
++#include <linux/syscalls.h>
++#include <linux/sched/signal.h>
++#include <linux/sched/task.h>
++#include <linux/pid.h>
++#include <linux/cred.h>
++#include <linux/fs.h>
++
++#define AICX_AUDIT_RING_SIZE	64
++#define AICX_AUDIT_MSG_LEN	160
++
++struct aicx_audit_entry {
++	u64 seq;
++	u64 ts_ns;
++	u32 pid;
++	u8 trust;
++	u8 event;
++	u16 reserved;
++	char msg[AICX_AUDIT_MSG_LEN];
++};
++
++static atomic_long_t aicx_stats[AICX_STAT_MAX];
++static DEFINE_SPINLOCK(aicx_audit_lock);
++static struct aicx_audit_entry aicx_audit_ring[AICX_AUDIT_RING_SIZE];
++static u64 aicx_audit_seq;
++
++static const char * const aicx_stat_names[AICX_STAT_MAX] = {
++	[AICX_STAT_ALLOW] = "allow",
++	[AICX_STAT_DENY_PTRACE] = "deny_ptrace",
++	[AICX_STAT_DENY_MODULE] = "deny_module",
++	[AICX_STAT_DENY_PROC_WRITE] = "deny_proc_write",
++	[AICX_STAT_DENY_TRUST_SET] = "deny_trust_set",
++	[AICX_STAT_TRUST_SET] = "trust_set",
++	[AICX_STAT_EXEC_DEVELOPER] = "exec_developer",
++	[AICX_STAT_EXEC_USER] = "exec_user",
++	[AICX_STAT_EXEC_UNTRUSTED] = "exec_untrusted",
++	[AICX_STAT_PROC_READS] = "proc_reads",
++	[AICX_STAT_SELFTEST_PASS] = "selftest_pass",
++	[AICX_STAT_SELFTEST_FAIL] = "selftest_fail",
++	[AICX_STAT_DENY_FILE] = "deny_file",
++	[AICX_STAT_DENY_WX] = "deny_wx",
++	[AICX_STAT_DENY_MOUNT] = "deny_mount",
++	[AICX_STAT_DENY_PERFMON] = "deny_perfmon",
++	[AICX_STAT_DENY_RAWNET] = "deny_rawnet",
++	[AICX_STAT_DENY_CAP] = "deny_cap",
++	[AICX_STAT_CAP_SET] = "cap_set",
++	[AICX_STAT_POLICY_SET] = "policy_set",
++	[AICX_STAT_QUARANTINE] = "quarantine",
++};
++
++void aicx_stat_inc(enum aicx_stat_id id)
++{
++	if ((unsigned int)id < AICX_STAT_MAX)
++		atomic_long_inc(&aicx_stats[id]);
++}
++
++unsigned long aicx_stat_read(enum aicx_stat_id id)
++{
++	if ((unsigned int)id >= AICX_STAT_MAX)
++		return 0;
++	return (unsigned long)atomic_long_read(&aicx_stats[id]);
++}
++
++void aicx_audit(enum aicx_audit_event event, const struct task_struct *task,
++		const char *fmt, ...)
++{
++	struct aicx_audit_entry *entry;
++	unsigned long flags;
++	va_list args;
++	u64 seq;
++
++	spin_lock_irqsave(&aicx_audit_lock, flags);
++	seq = aicx_audit_seq++;
++	entry = &aicx_audit_ring[seq % AICX_AUDIT_RING_SIZE];
++	entry->seq = seq;
++	entry->ts_ns = ktime_get_ns();
++	entry->pid = task ? task_pid_nr((struct task_struct *)task) : 0;
++	entry->trust = task ? (u8)aicx_task_trust(task) : 0;
++	entry->event = (u8)event;
++	va_start(args, fmt);
++	vsnprintf(entry->msg, sizeof(entry->msg), fmt, args);
++	va_end(args);
++	spin_unlock_irqrestore(&aicx_audit_lock, flags);
++}
++
++unsigned int aicx_audit_count(void)
++{
++	return (unsigned int)min_t(u64, aicx_audit_seq, AICX_AUDIT_RING_SIZE);
++}
++
++int aicx_audit_dump(struct seq_file *m)
++{
++	unsigned long flags;
++	u64 seq;
++	u64 i;
++
++	spin_lock_irqsave(&aicx_audit_lock, flags);
++	seq = aicx_audit_seq;
++	for (i = 0; i < min_t(u64, seq, AICX_AUDIT_RING_SIZE); i++) {
++		struct aicx_audit_entry *e =
++			&aicx_audit_ring[(seq - min_t(u64, seq,
++						      AICX_AUDIT_RING_SIZE) + i) %
++					 AICX_AUDIT_RING_SIZE];
++
++		seq_printf(m,
++			   "audit: seq=%llu ns=%llu pid=%u event=%u trust=%u %s\n",
++			   e->seq, e->ts_ns, e->pid, e->event, e->trust,
++			   e->msg);
++	}
++	spin_unlock_irqrestore(&aicx_audit_lock, flags);
++	return 0;
++}
++
++static bool aicx_caller_admin(void)
++{
++	return aicx_is_developer(current) &&
++	       aicx_task_has_cap(current, AICX_CAP_TRUST_ADMIN);
++}
++
++static int aicx_do_trust(pid_t pid, int level, const char *src, bool from_proc)
++{
++	struct task_struct *task;
++	int old;
++	int rc;
++
++	if (level < AICX_TRUST_UNTRUSTED || level > AICX_TRUST_MAX)
++		return -EINVAL;
++	if (pid == 0) {
++		get_task_struct(current);
++		task = current;
++	} else {
++		task = find_get_task_by_vpid(pid);
++	}
++	if (!task)
++		return -ESRCH;
++	if (pid == 1 && level != AICX_TRUST_DEVELOPER) {
++		aicx_stat_inc(AICX_STAT_DENY_TRUST_SET);
++		aicx_audit(AICX_EVT_DENY_PROC, current,
++			   "trust denied: PID 1 anchor cannot be demoted by pid=%d via %s",
++			   task_pid_nr(current), src);
++		put_task_struct(task);
++		return -EPERM;
++	}
++	old = aicx_task_trust(task);
++	rc = aicx_task_set_trust(task, level);
++	if (rc) {
++		put_task_struct(task);
++		return rc;
++	}
++	aicx_stat_inc(AICX_STAT_TRUST_SET);
++	aicx_audit(AICX_EVT_TRUST_SET, current,
++		   "trust changed: target=%d old=%s new=%s by=%d via %s",
++		   task_pid_nr(task), aicx_trust_name(old),
++		   aicx_trust_name(level), task_pid_nr(current), src);
++	if (from_proc)
++		aicx_stat_inc(AICX_STAT_ALLOW);
++	put_task_struct(task);
++	return 0;
++}
++
++static int aicx_do_caps(pid_t pid, u64 caps, const char *src)
++{
++	struct task_struct *task;
++	u64 old;
++	int rc;
++
++	if (caps & ~AICX_CAP_ALL)
++		return -EINVAL;
++	if (pid == 0) {
++		get_task_struct(current);
++		task = current;
++	} else {
++		task = find_get_task_by_vpid(pid);
++	}
++	if (!task)
++		return -ESRCH;
++	if (pid == 1 && caps != AICX_CAP_ALL) {
++		aicx_stat_inc(AICX_STAT_DENY_CAP);
++		aicx_audit(AICX_EVT_DENY_CAP, current,
++			   "caps denied: PID 1 anchor capabilities are locked (by pid=%d via %s)",
++			   task_pid_nr(current), src);
++		put_task_struct(task);
++		return -EPERM;
++	}
++	if (aicx_task_trust(task) != AICX_TRUST_DEVELOPER &&
++	    (caps & AICX_CAP_TRUST_ADMIN)) {
++		aicx_stat_inc(AICX_STAT_DENY_CAP);
++		aicx_audit(AICX_EVT_DENY_CAP, current,
++			   "caps denied: cannot grant trust_admin to non-developer target=%d by=%d",
++			   task_pid_nr(task), task_pid_nr(current));
++		put_task_struct(task);
++		return -EPERM;
++	}
++	old = aicx_task_caps(task);
++	rc = aicx_task_set_caps(task, caps);
++	if (rc) {
++		put_task_struct(task);
++		return rc;
++	}
++	aicx_stat_inc(AICX_STAT_CAP_SET);
++	aicx_audit(AICX_EVT_CAP_SET, current,
++		   "caps changed: target=%d old=0x%llx new=0x%llx by=%d via %s",
++		   task_pid_nr(task), old, caps, task_pid_nr(current), src);
++	put_task_struct(task);
++	return 0;
++}
++
++static int aicx_do_policy(u64 policy, const char *src)
++{
++	u64 old = aicx_policy_get();
++	int rc;
++
++	if (policy & ~AICX_POLICY_ALL)
++		return -EINVAL;
++	if ((old & AICX_POLICY_LOCKDOWN) && policy != old) {
++		aicx_audit(AICX_EVT_DENY_PROC, current,
++			   "policy denied: lockdown active, pid=%d tried 0x%llx via %s",
++			   task_pid_nr(current), policy, src);
++		return -EPERM;
++	}
++	rc = aicx_policy_set(policy);
++	if (rc)
++		return rc;
++	aicx_stat_inc(AICX_STAT_POLICY_SET);
++	aicx_audit(AICX_EVT_POLICY_SET, current,
++		   "policy changed: 0x%llx -> 0x%llx by=%d via %s",
++		   old, policy, task_pid_nr(current), src);
++	return 0;
++}
++
++static int aicx_do_quarantine(pid_t pid, const char *src)
++{
++	struct task_struct *task;
++	int rc;
++
++	if (pid <= 1 || pid == task_pid_nr(current))
++		return -EPERM;
++	task = find_get_task_by_vpid(pid);
++	if (!task)
++		return -ESRCH;
++	rc = aicx_task_set_trust(task, AICX_TRUST_UNTRUSTED);
++	if (!rc)
++		rc = aicx_task_set_caps(task, 0);
++	if (!rc) {
++		aicx_stat_inc(AICX_STAT_QUARANTINE);
++		aicx_audit(AICX_EVT_QUARANTINE, current,
++			   "quarantined: target=%d trust=untrusted caps=0 by=%d via %s",
++			   task_pid_nr(task), task_pid_nr(current), src);
++		send_sig(SIGKILL, task, 0);
++	}
++	put_task_struct(task);
++	return rc;
++}
++
++static int aicx_parse_u64_hex(const char *s, u64 *out)
++{
++	unsigned long long v;
++	int rc;
++
++	if (!s)
++		return -EINVAL;
++	rc = kstrtoull(s, 16, &v);
++	if (rc)
++		return rc;
++	*out = (u64)v;
++	return 0;
++}
++
++static int aicx_parse_policy_arg(const char *arg, u64 *out)
++{
++	if (!arg)
++		return -EINVAL;
++	if (!strcmp(arg, "off") || !strcmp(arg, "none")) {
++		*out = 0;
++		return 0;
++	}
++	if (!strcmp(arg, "default")) {
++		*out = AICX_POLICY_DEFAULT;
++		return 0;
++	}
++	if (!strcmp(arg, "strict")) {
++		*out = AICX_POLICY_STRICT;
++		return 0;
++	}
++	if (!strcmp(arg, "lockdown")) {
++		*out = AICX_POLICY_STRICT | AICX_POLICY_LOCKDOWN;
++		return 0;
++	}
++	return aicx_parse_u64_hex(arg, out);
++}
++
++static void aicx_show_cap_names(struct seq_file *m, u64 caps)
++{
++	seq_puts(m, "current_caps_names:");
++	if (caps & AICX_CAP_TRUST_ADMIN)
++		seq_puts(m, " trust_admin");
++	if (caps & AICX_CAP_MODULE)
++		seq_puts(m, " module");
++	if (caps & AICX_CAP_DEBUG)
++		seq_puts(m, " debug");
++	if (caps & AICX_CAP_MOUNT)
++		seq_puts(m, " mount");
++	if (caps & AICX_CAP_PERFMON)
++		seq_puts(m, " perfmon");
++	if (caps & AICX_CAP_RAWIO)
++		seq_puts(m, " rawio");
++	if (caps & AICX_CAP_JIT)
++		seq_puts(m, " jit");
++	if (caps & AICX_CAP_KERNEL_FS)
++		seq_puts(m, " kernel_fs");
++	if (!caps)
++		seq_puts(m, " none");
++	seq_putc(m, '\n');
++}
++
++static void aicx_show_policy_names(struct seq_file *m, u64 policy)
++{
++	seq_puts(m, "policy_names:");
++	if (policy & AICX_POLICY_FS_GUARD)
++		seq_puts(m, " fs_guard");
++	if (policy & AICX_POLICY_WX_GUARD)
++		seq_puts(m, " wx_guard");
++	if (policy & AICX_POLICY_MOUNT_GUARD)
++		seq_puts(m, " mount_guard");
++	if (policy & AICX_POLICY_PERFMON_GUARD)
++		seq_puts(m, " perfmon_guard");
++	if (policy & AICX_POLICY_RAWNET_GUARD)
++		seq_puts(m, " rawnet_guard");
++	if (policy & AICX_POLICY_DEBUG_GUARD)
++		seq_puts(m, " debug_guard");
++	if (policy & AICX_POLICY_LOCKDOWN)
++		seq_puts(m, " lockdown");
++	if (!policy)
++		seq_puts(m, " none");
++	seq_putc(m, '\n');
++}
++
++static int aicx_proc_show(struct seq_file *m, void *v)
++{
++	int trust = aicx_task_trust(current);
++	u64 caps = aicx_task_caps(current);
++	u64 policy = aicx_policy_get();
++	int i;
++
++	(void)v;
++	aicx_stat_inc(AICX_STAT_PROC_READS);
++	seq_printf(m, "release: %s\n", AICX_RELEASE_NAME);
++	seq_printf(m, "abi: 0x%06x\n", AICX_ABI_VERSION);
++	seq_puts(m, "lsm: aicx\n");
++	seq_printf(m, "current_trust: %d\n", trust);
++	seq_printf(m, "current_trust_name: %s\n", aicx_trust_name(trust));
++	seq_printf(m, "current_caps: 0x%016llx\n", caps);
++	aicx_show_cap_names(m, caps);
++	seq_printf(m, "policy: 0x%016llx\n", policy);
++	aicx_show_policy_names(m, policy);
++	for (i = 0; i < AICX_STAT_MAX; i++)
++		seq_printf(m, "stat_%s: %lu\n", aicx_stat_names[i],
++			   aicx_stat_read(i));
++	seq_printf(m, "audit_count: %u\n", aicx_audit_count());
++	aicx_audit_dump(m);
++	return 0;
++}
++
++static int aicx_proc_open(struct inode *inode, struct file *file)
++{
++	return single_open(file, aicx_proc_show, NULL);
++}
++
++static ssize_t aicx_proc_write(struct file *file, const char __user *ubuf,
++			       size_t count, loff_t *ppos)
++{
++	char buf[192];
++	char *p;
++	char *cmd;
++	char *arg1;
++	char *arg2;
++	long rc = 0;
++
++	(void)file;
++	(void)ppos;
++	if (count == 0 || count >= sizeof(buf))
++		return -EINVAL;
++	if (copy_from_user(buf, ubuf, count))
++		return -EFAULT;
++	buf[count] = '\0';
++	p = strim(buf);
++	if (!p || !*p)
++		return -EINVAL;
++	cmd = strsep(&p, " \t");
++	arg1 = strsep(&p, " \t");
++	arg2 = strsep(&p, " \t");
++	if (!aicx_caller_admin()) {
++		aicx_stat_inc(AICX_STAT_DENY_PROC_WRITE);
++		aicx_audit(AICX_EVT_DENY_PROC, current,
++			   "proc write denied: pid=%d trust=%s cmd=%s",
++			   task_pid_nr(current),
++			   aicx_trust_name(aicx_task_trust(current)),
++			   cmd ? cmd : "?");
++		return -EPERM;
++	}
++	if (!strcmp(cmd, "trust")) {
++		int level;
++
++		if (!arg1 || !arg2)
++			return -EINVAL;
++		level = aicx_trust_parse(arg2);
++		if (level < 0)
++			return -EINVAL;
++		rc = aicx_do_trust(simple_strtol(arg1, NULL, 10), level,
++				   "proc", true);
++	} else if (!strcmp(cmd, "grant")) {
++		if (!arg1)
++			return -EINVAL;
++		rc = aicx_do_trust(simple_strtol(arg1, NULL, 10),
++				   AICX_TRUST_DEVELOPER, "proc", true);
++	} else if (!strcmp(cmd, "demote")) {
++		if (!arg1)
++			return -EINVAL;
++		rc = aicx_do_trust(simple_strtol(arg1, NULL, 10),
++				   AICX_TRUST_USER, "proc", true);
++	} else if (!strcmp(cmd, "revoke")) {
++		if (!arg1)
++			return -EINVAL;
++		rc = aicx_do_trust(simple_strtol(arg1, NULL, 10),
++				   AICX_TRUST_UNTRUSTED, "proc", true);
++	} else if (!strcmp(cmd, "caps")) {
++		u64 caps;
++
++		if (!arg1 || !arg2)
++			return -EINVAL;
++		rc = aicx_parse_u64_hex(arg2, &caps);
++		if (!rc)
++			rc = aicx_do_caps(simple_strtol(arg1, NULL, 10), caps,
++					  "proc");
++	} else if (!strcmp(cmd, "policy")) {
++		u64 policy;
++
++		rc = aicx_parse_policy_arg(arg1, &policy);
++		if (!rc)
++			rc = aicx_do_policy(policy, "proc");
++	} else if (!strcmp(cmd, "quarantine")) {
++		if (!arg1)
++			return -EINVAL;
++		rc = aicx_do_quarantine(simple_strtol(arg1, NULL, 10), "proc");
++	} else if (!strcmp(cmd, "clear-audit")) {
++		unsigned long flags;
++
++		spin_lock_irqsave(&aicx_audit_lock, flags);
++		memset(aicx_audit_ring, 0, sizeof(aicx_audit_ring));
++		aicx_audit_seq = 0;
++		spin_unlock_irqrestore(&aicx_audit_lock, flags);
++		rc = 0;
++	} else {
++		rc = -EINVAL;
++	}
++	if (rc < 0)
++		return rc;
++	return count;
++}
++
++static const struct proc_ops aicx_proc_ops = {
++	.proc_open = aicx_proc_open,
++	.proc_read = seq_read,
++	.proc_write = aicx_proc_write,
++	.proc_lseek = seq_lseek,
++	.proc_release = single_release,
++};
++
++SYSCALL_DEFINE0(aicx_version)
++{
++	return AICX_ABI_VERSION;
++}
++
++SYSCALL_DEFINE1(aicx_trust_get, pid_t, pid)
++{
++	struct task_struct *task;
++	int level;
++
++	if (pid == 0)
++		return aicx_task_trust(current);
++	task = find_get_task_by_vpid(pid);
++	if (!task)
++		return -ESRCH;
++	level = aicx_task_trust(task);
++	put_task_struct(task);
++	return level;
++}
++
++SYSCALL_DEFINE2(aicx_trust_set, pid_t, pid, int, level)
++{
++	if (level < AICX_TRUST_UNTRUSTED || level > AICX_TRUST_MAX)
++		return -EINVAL;
++	if (!aicx_caller_admin()) {
++		aicx_stat_inc(AICX_STAT_DENY_TRUST_SET);
++		aicx_audit(AICX_EVT_DENY_PROC, current,
++			   "trust denied: pid=%d trust=%s tried level=%d",
++			   task_pid_nr(current),
++			   aicx_trust_name(aicx_task_trust(current)), level);
++		return -EPERM;
++	}
++	return aicx_do_trust(pid, level, "syscall", false);
++}
++
++SYSCALL_DEFINE1(aicx_caps_get, pid_t, pid)
++{
++	struct task_struct *task;
++	u64 caps;
++
++	if (pid == 0)
++		return (long)aicx_task_caps(current);
++	task = find_get_task_by_vpid(pid);
++	if (!task)
++		return -ESRCH;
++	caps = aicx_task_caps(task);
++	put_task_struct(task);
++	return (long)caps;
++}
++
++SYSCALL_DEFINE2(aicx_caps_set, pid_t, pid, unsigned long, caps)
++{
++	if (caps & ~AICX_CAP_ALL)
++		return -EINVAL;
++	if (!aicx_caller_admin()) {
++		aicx_stat_inc(AICX_STAT_DENY_CAP);
++		aicx_audit(AICX_EVT_DENY_CAP, current,
++			   "caps denied: pid=%d trust=%s tried set=0x%lx",
++			   task_pid_nr(current),
++			   aicx_trust_name(aicx_task_trust(current)),
++			   caps);
++		return -EPERM;
++	}
++	return aicx_do_caps(pid, (u64)caps, "syscall");
++}
++
++SYSCALL_DEFINE0(aicx_policy_get)
++{
++	return (long)aicx_policy_get();
++}
++
++SYSCALL_DEFINE1(aicx_policy_set, unsigned long, policy)
++{
++	if (policy & ~AICX_POLICY_ALL)
++		return -EINVAL;
++	if (!aicx_caller_admin()) {
++		aicx_audit(AICX_EVT_DENY_PROC, current,
++			   "policy denied: pid=%d trust=%s tried set=0x%lx",
++			   task_pid_nr(current),
++			   aicx_trust_name(aicx_task_trust(current)),
++			   policy);
++		return -EPERM;
++	}
++	return aicx_do_policy((u64)policy, "syscall");
++}
++
++int aicx_lsm_selftest(void)
++{
++	bool ok = true;
++
++	ok &= AICX_ABI_VERSION == 0x000400;
++	ok &= aicx_trust_parse("untrusted") == AICX_TRUST_UNTRUSTED;
++	ok &= aicx_trust_parse("user") == AICX_TRUST_USER;
++	ok &= aicx_trust_parse("developer") == AICX_TRUST_DEVELOPER;
++	ok &= strcmp(aicx_trust_name(AICX_TRUST_USER), "user") == 0;
++	ok &= aicx_is_developer(current);
++	ok &= aicx_task_has_cap(current, AICX_CAP_TRUST_ADMIN);
++	ok &= aicx_task_has_cap(current, AICX_CAP_MODULE);
++	ok &= aicx_task_has_cap(current, AICX_CAP_JIT);
++	ok &= aicx_task_has_cap(current, AICX_CAP_KERNEL_FS);
++	ok &= aicx_policy_get() == AICX_POLICY_DEFAULT;
++	ok &= (AICX_POLICY_DEFAULT & AICX_POLICY_LOCKDOWN) == 0;
++	ok &= (AICX_POLICY_STRICT & AICX_POLICY_WX_GUARD) != 0;
++	ok &= (AICX_POLICY_STRICT & AICX_POLICY_DEBUG_GUARD) != 0;
++	aicx_stat_inc(ok ? AICX_STAT_SELFTEST_PASS : AICX_STAT_SELFTEST_FAIL);
++	if (ok)
++		pr_info("AICX_SELFTEST: PASS\n");
++	else
++		pr_err("AICX_SELFTEST: FAIL\n");
++	return ok ? 0 : -1;
++}
++late_initcall(aicx_lsm_selftest);
++
++static int __init aicx_proc_init(void)
++{
++	if (!proc_create("aicx", 0644, NULL, &aicx_proc_ops)) {
++		pr_err("AICX: failed to create /proc/aicx\n");
++		return -ENOMEM;
++	}
++	pr_info("AICX: /proc/aicx ready, release=%s abi=0x%06x\n",
++		AICX_RELEASE_NAME, AICX_ABI_VERSION);
++	return 0;
++}
++late_initcall(aicx_proc_init);
+\ No newline at end of file
+--- a/security/Kconfig
++++ b/security/Kconfig
+@@ -226,6 +226,7 @@
+ source "security/safesetid/Kconfig"
+ source "security/lockdown/Kconfig"
+ source "security/landlock/Kconfig"
++source "security/aicx/Kconfig"
+ 
+ source "security/integrity/Kconfig"
+ 
+@@ -268,7 +269,7 @@
+ 	default "landlock,lockdown,yama,loadpin,safesetid,smack,selinux,tomoyo,apparmor,bpf" if DEFAULT_SECURITY_SMACK
+ 	default "landlock,lockdown,yama,loadpin,safesetid,apparmor,selinux,smack,tomoyo,bpf" if DEFAULT_SECURITY_APPARMOR
+ 	default "landlock,lockdown,yama,loadpin,safesetid,tomoyo,bpf" if DEFAULT_SECURITY_TOMOYO
+-	default "landlock,lockdown,yama,loadpin,safesetid,bpf" if DEFAULT_SECURITY_DAC
++	default "landlock,lockdown,yama,loadpin,safesetid,aicx,bpf" if DEFAULT_SECURITY_DAC
+ 	default "landlock,lockdown,yama,loadpin,safesetid,selinux,smack,tomoyo,apparmor,bpf"
+ 	help
+ 	  A comma-separated list of LSMs, in initialization order.
+--- a/security/Makefile
++++ b/security/Makefile
+@@ -24,6 +24,7 @@
+ obj-$(CONFIG_CGROUPS)			+= device_cgroup.o
+ obj-$(CONFIG_BPF_LSM)			+= bpf/
+ obj-$(CONFIG_SECURITY_LANDLOCK)		+= landlock/
++obj-$(CONFIG_SECURITY_AICX)		+= aicx/
+ 
+ # Object integrity file lists
+ obj-$(CONFIG_INTEGRITY)			+= integrity/
+--- /dev/null
++++ b/security/aicx/Kconfig
+@@ -0,0 +1,13 @@
++# SPDX-License-Identifier: GPL-2.0-only
++config SECURITY_AICX
++	bool "AICX object trust layer"
++	depends on SECURITY
++	default y
++	help
++	  AICX is a small Linux Security Module that provides a per-task
++	  trust level (untrusted, user, developer), restricts ptrace and
++	  kernel module loading across trust boundaries, keeps an audit
++	  ring, and exposes state through /proc/aicx and AICX syscalls
++	  548..550.  It is part of the AICX Linux kernel patch set.
++
++	  If unsure, say Y.
+--- /dev/null
++++ b/security/aicx/Makefile
+@@ -0,0 +1,2 @@
++# SPDX-License-Identifier: GPL-2.0-only
++obj-$(CONFIG_SECURITY_AICX) += aicx_lsm.o
+--- /dev/null
++++ b/security/aicx/aicx_lsm.c
+@@ -0,0 +1,548 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * AICX Linux Security Module 0.4 (Bastion)
++ *
++ * Trust + capability model:
++ *   - every task has a trust level (untrusted < user < developer);
++ *   - every task additionally carries a 64-bit AICX capability mask;
++ *   - global policy bits gate optional hardening hooks so the developer can
++ *     choose between the desktop default and a strict W^X/lockdown profile.
++ *
++ * Enforced surfaces:
++ *   ptrace, kernel module/kexec loading, mount/remount/pivot_root, perf
++ *   events, raw sockets, W^X memory mappings, and sensitive procfs/sysfs/dev
++ *   kernel control files.  All denials feed the /proc/aicx counters and the
++ *   in-kernel audit ring.
++ */
++#include <linux/lsm_hooks.h>
++#include <linux/sched.h>
++#include <linux/sched/signal.h>
++#include <linux/slab.h>
++#include <linux/uaccess.h>
++#include <linux/init.h>
++#include <linux/cred.h>
++#include <linux/atomic.h>
++#include <linux/fs.h>
++#include <linux/dcache.h>
++#include <linux/mman.h>
++#include <linux/net.h>
++#include <linux/socket.h>
++#include <linux/binfmts.h>
++#include <linux/kernel_read_file.h>
++#include <linux/perf_event.h>
++#include <linux/aicx.h>
++
++struct aicx_task_security {
++	u8 trust;
++	u8 reserved[7];
++	u64 caps;
++};
++
++static struct lsm_blob_sizes aicx_blob_sizes __ro_after_init = {
++	.lbs_task = sizeof(struct aicx_task_security),
++};
++
++static atomic64_t aicx_policy = ATOMIC64_INIT(AICX_POLICY_DEFAULT);
++
++static inline struct aicx_task_security *aicx_cred(const struct task_struct *task)
++{
++	return task->security + aicx_blob_sizes.lbs_task;
++}
++
++const char *aicx_trust_name(int level)
++{
++	switch (level) {
++	case AICX_TRUST_UNTRUSTED:
++		return "untrusted";
++	case AICX_TRUST_USER:
++		return "user";
++	case AICX_TRUST_DEVELOPER:
++		return "developer";
++	default:
++		return "invalid";
++	}
++}
++
++int aicx_trust_parse(const char *name)
++{
++	if (!name)
++		return -EINVAL;
++	if (!strcmp(name, "0") || !strcmp(name, "untrusted"))
++		return AICX_TRUST_UNTRUSTED;
++	if (!strcmp(name, "1") || !strcmp(name, "user"))
++		return AICX_TRUST_USER;
++	if (!strcmp(name, "2") || !strcmp(name, "developer") ||
++	    !strcmp(name, "dev"))
++		return AICX_TRUST_DEVELOPER;
++	return -EINVAL;
++}
++
++int aicx_task_trust(const struct task_struct *task)
++{
++	struct aicx_task_security *sec;
++
++	if (!task || !task->security)
++		return AICX_TRUST_UNTRUSTED;
++	sec = aicx_cred(task);
++	return READ_ONCE(sec->trust);
++}
++
++bool aicx_is_developer(const struct task_struct *task)
++{
++	return aicx_task_trust(task) >= AICX_TRUST_DEVELOPER;
++}
++
++u64 aicx_task_caps(const struct task_struct *task)
++{
++	struct aicx_task_security *sec;
++
++	if (!task || !task->security)
++		return 0;
++	sec = aicx_cred(task);
++	return READ_ONCE(sec->caps);
++}
++
++bool aicx_task_has_cap(const struct task_struct *task, u64 cap)
++{
++	return (aicx_task_caps(task) & cap) == cap && cap != 0;
++}
++
++int aicx_task_set_caps(struct task_struct *task, u64 caps)
++{
++	struct aicx_task_security *sec;
++
++	if (!task || !task->security)
++		return -EINVAL;
++	if (caps & ~AICX_CAP_ALL)
++		return -EINVAL;
++	sec = aicx_cred(task);
++	WRITE_ONCE(sec->caps, caps);
++	return 0;
++}
++
++int aicx_task_set_trust(struct task_struct *task, int level)
++{
++	struct aicx_task_security *sec;
++
++	if (!task || !task->security)
++		return -EINVAL;
++	if (level < AICX_TRUST_UNTRUSTED || level > AICX_TRUST_MAX)
++		return -EINVAL;
++	sec = aicx_cred(task);
++	WRITE_ONCE(sec->trust, (u8)level);
++	if (level == AICX_TRUST_DEVELOPER)
++		WRITE_ONCE(sec->caps, AICX_CAP_ALL);
++	else
++		WRITE_ONCE(sec->caps, 0);
++	return 0;
++}
++
++const char *aicx_cap_name(u64 cap)
++{
++	switch (cap) {
++	case AICX_CAP_TRUST_ADMIN:
++		return "trust_admin";
++	case AICX_CAP_MODULE:
++		return "module";
++	case AICX_CAP_DEBUG:
++		return "debug";
++	case AICX_CAP_MOUNT:
++		return "mount";
++	case AICX_CAP_PERFMON:
++		return "perfmon";
++	case AICX_CAP_RAWIO:
++		return "rawio";
++	case AICX_CAP_JIT:
++		return "jit";
++	case AICX_CAP_KERNEL_FS:
++		return "kernel_fs";
++	default:
++		return "unknown";
++	}
++}
++
++u64 aicx_policy_get(void)
++{
++	return (u64)atomic64_read(&aicx_policy);
++}
++
++bool aicx_policy_locked(void)
++{
++	return (aicx_policy_get() & AICX_POLICY_LOCKDOWN) != 0;
++}
++
++int aicx_policy_set(u64 policy)
++{
++	u64 old = aicx_policy_get();
++
++	if (policy & ~AICX_POLICY_ALL)
++		return -EINVAL;
++	if ((old & AICX_POLICY_LOCKDOWN) && policy != old)
++		return -EPERM;
++	atomic64_set(&aicx_policy, (s64)policy);
++	return 0;
++}
++
++static bool aicx_dentry_eq(const struct dentry *d, const char *name)
++{
++	size_t len = strlen(name);
++
++	return d && d->d_name.len == len &&
++	       memcmp(d->d_name.name, name, len) == 0;
++}
++
++static bool aicx_file_on_fs(const struct file *file, const char *fsname)
++{
++	struct super_block *sb;
++
++	if (!file || !file->f_path.mnt)
++		return false;
++	sb = file->f_path.mnt->mnt_sb;
++	if (!sb || !sb->s_type || !sb->s_type->name)
++		return false;
++	return strcmp(sb->s_type->name, fsname) == 0;
++}
++
++static int aicx_cap_deny(u64 cap, enum aicx_stat_id stat,
++			 enum aicx_audit_event evt, const char *op)
++{
++	aicx_stat_inc(stat);
++	aicx_audit(evt, current,
++		   "%s denied: pid=%d trust=%s missing_cap=%s",
++		   op, task_pid_nr(current),
++		   aicx_trust_name(aicx_task_trust(current)),
++		   aicx_cap_name(cap));
++	return -EPERM;
++}
++
++static int aicx_file_deny(const struct dentry *d, u64 cap, const char *op)
++{
++	aicx_stat_inc(AICX_STAT_DENY_FILE);
++	aicx_audit(AICX_EVT_DENY_FILE, current,
++		   "%s denied: pid=%d trust=%s missing_cap=%s file=%.*s",
++		   op, task_pid_nr(current),
++		   aicx_trust_name(aicx_task_trust(current)),
++		   aicx_cap_name(cap), (int)d->d_name.len, d->d_name.name);
++	return -EACCES;
++}
++
++static int aicx_task_alloc(struct task_struct *task, unsigned long clone_flags)
++{
++	struct aicx_task_security *sec = aicx_cred(task);
++	struct aicx_task_security *parent = aicx_cred(current);
++
++	(void)clone_flags;
++	if (task->flags & PF_KTHREAD) {
++		sec->trust = AICX_TRUST_DEVELOPER;
++		sec->caps = AICX_CAP_ALL;
++		return 0;
++	}
++	sec->trust = parent->trust;
++	sec->caps = parent->caps;
++	return 0;
++}
++
++static void aicx_bprm_committed_creds(struct linux_binprm *bprm)
++{
++	struct aicx_task_security *sec = aicx_cred(current);
++	u8 prior = sec->trust;
++
++	(void)bprm;
++	if (prior == AICX_TRUST_UNTRUSTED) {
++		sec->trust = AICX_TRUST_UNTRUSTED;
++		sec->caps = 0;
++		aicx_stat_inc(AICX_STAT_EXEC_UNTRUSTED);
++		return;
++	}
++	if (task_pid_nr(current) == 1 || uid_eq(current_euid(), GLOBAL_ROOT_UID)) {
++		sec->trust = AICX_TRUST_DEVELOPER;
++		sec->caps = AICX_CAP_ALL;
++		aicx_stat_inc(AICX_STAT_EXEC_DEVELOPER);
++		return;
++	}
++	sec->trust = AICX_TRUST_USER;
++	sec->caps = 0;
++	aicx_stat_inc(AICX_STAT_EXEC_USER);
++}
++
++static int aicx_ptrace_access_check(struct task_struct *child,
++				    unsigned int mode)
++{
++	u8 cur_trust = aicx_task_trust(current);
++	u8 child_trust = aicx_task_trust(child);
++	bool debug_required = (aicx_policy_get() & AICX_POLICY_DEBUG_GUARD) != 0;
++
++	(void)mode;
++	if (cur_trust < child_trust)
++		return -EPERM;
++	if (debug_required &&
++	    !aicx_task_has_cap(current, AICX_CAP_DEBUG))
++		return aicx_cap_deny(AICX_CAP_DEBUG, AICX_STAT_DENY_PTRACE,
++				     AICX_EVT_DENY_PTRACE, "ptrace");
++	aicx_stat_inc(AICX_STAT_ALLOW);
++	return 0;
++}
++
++static int aicx_ptrace_traceme(struct task_struct *parent)
++{
++	u8 cur_trust = aicx_task_trust(current);
++	u8 parent_trust = aicx_task_trust(parent);
++	bool debug_required = (aicx_policy_get() & AICX_POLICY_DEBUG_GUARD) != 0;
++
++	if (cur_trust > parent_trust)
++		return -EPERM;
++	if (debug_required &&
++	    !aicx_task_has_cap(parent, AICX_CAP_DEBUG))
++		return aicx_cap_deny(AICX_CAP_DEBUG, AICX_STAT_DENY_PTRACE,
++				     AICX_EVT_DENY_PTRACE, "ptrace_traceme");
++	aicx_stat_inc(AICX_STAT_ALLOW);
++	return 0;
++}
++
++static bool aicx_module_id(enum kernel_read_file_id id)
++{
++	return id == READING_MODULE || id == READING_KEXEC_IMAGE ||
++	       id == READING_KEXEC_INITRAMFS;
++}
++
++static int aicx_kernel_read_file(struct file *file,
++				 enum kernel_read_file_id id,
++				 bool contents)
++{
++	(void)file;
++	(void)contents;
++	if (!aicx_module_id(id))
++		return 0;
++	if (aicx_is_developer(current) &&
++	    aicx_task_has_cap(current, AICX_CAP_MODULE)) {
++		aicx_stat_inc(AICX_STAT_ALLOW);
++		return 0;
++	}
++	aicx_stat_inc(AICX_STAT_DENY_MODULE);
++	aicx_audit(AICX_EVT_DENY_MODULE, current,
++		   "kernel read denied: pid=%d id=%u trust=%s",
++		   task_pid_nr(current), (unsigned int)id,
++		   aicx_trust_name(aicx_task_trust(current)));
++	return -EPERM;
++}
++
++static int aicx_kernel_load_data(enum kernel_load_data_id id, bool contents)
++{
++	(void)contents;
++	if (!aicx_module_id((enum kernel_read_file_id)id))
++		return 0;
++	if (aicx_is_developer(current) &&
++	    aicx_task_has_cap(current, AICX_CAP_MODULE)) {
++		aicx_stat_inc(AICX_STAT_ALLOW);
++		return 0;
++	}
++	aicx_stat_inc(AICX_STAT_DENY_MODULE);
++	aicx_audit(AICX_EVT_DENY_MODULE, current,
++		   "kernel load denied: pid=%d id=%u trust=%s",
++		   task_pid_nr(current), (unsigned int)id,
++		   aicx_trust_name(aicx_task_trust(current)));
++	return -EPERM;
++}
++
++static int aicx_mount_guard(const char *op)
++{
++	if (!(aicx_policy_get() & AICX_POLICY_MOUNT_GUARD))
++		return 0;
++	if (aicx_task_has_cap(current, AICX_CAP_MOUNT)) {
++		aicx_stat_inc(AICX_STAT_ALLOW);
++		return 0;
++	}
++	return aicx_cap_deny(AICX_CAP_MOUNT, AICX_STAT_DENY_MOUNT,
++			     AICX_EVT_DENY_MOUNT, op);
++}
++
++static int aicx_sb_mount(const char *dev_name, const struct path *path,
++			 const char *type, unsigned long flags, void *data)
++{
++	(void)dev_name;
++	(void)path;
++	(void)type;
++	(void)flags;
++	(void)data;
++	return aicx_mount_guard("mount");
++}
++
++static int aicx_sb_remount(struct super_block *sb, void *mnt_opts)
++{
++	(void)sb;
++	(void)mnt_opts;
++	return aicx_mount_guard("remount");
++}
++
++static int aicx_sb_pivotroot(const struct path *old_path,
++			     const struct path *new_path)
++{
++	(void)old_path;
++	(void)new_path;
++	return aicx_mount_guard("pivot_root");
++}
++
++static int aicx_wx_guard(unsigned long prot, const char *op)
++{
++	if (!(aicx_policy_get() & AICX_POLICY_WX_GUARD))
++		return 0;
++	if (!(prot & PROT_EXEC) || !(prot & PROT_WRITE))
++		return 0;
++	if (aicx_task_has_cap(current, AICX_CAP_JIT)) {
++		aicx_stat_inc(AICX_STAT_ALLOW);
++		return 0;
++	}
++	aicx_stat_inc(AICX_STAT_DENY_WX);
++	aicx_audit(AICX_EVT_DENY_WX, current,
++		   "%s denied: pid=%d trust=%s missing_cap=jit prot=0x%lx",
++		   op, task_pid_nr(current),
++		   aicx_trust_name(aicx_task_trust(current)), prot);
++	return -EPERM;
++}
++
++static int aicx_mmap_file(struct file *file, unsigned long reqprot,
++			  unsigned long prot, unsigned long flags)
++{
++	(void)file;
++	(void)reqprot;
++	(void)flags;
++	return aicx_wx_guard(prot, "mmap W+X");
++}
++
++static int aicx_file_mprotect(struct vm_area_struct *vma,
++			      unsigned long reqprot, unsigned long prot)
++{
++	(void)vma;
++	(void)reqprot;
++	return aicx_wx_guard(prot, "mprotect W+X");
++}
++
++static bool aicx_read_fs_guard_file(const struct dentry *d, bool procfs,
++				    bool devtmpfs)
++{
++	if (procfs)
++		return aicx_dentry_eq(d, "kcore") ||
++		       aicx_dentry_eq(d, "kmsg");
++	if (devtmpfs)
++		return aicx_dentry_eq(d, "mem") ||
++		       aicx_dentry_eq(d, "kmem") ||
++		       aicx_dentry_eq(d, "kmsg");
++	return false;
++}
++
++static bool aicx_write_fs_guard_file(const struct dentry *d, bool procfs,
++				     bool sysfs)
++{
++	if (procfs)
++		return aicx_dentry_eq(d, "modprobe") ||
++		       aicx_dentry_eq(d, "sysrq-trigger") ||
++		       aicx_dentry_eq(d, "core_pattern");
++	if (sysfs)
++		return aicx_dentry_eq(d, "uevent_helper");
++	return false;
++}
++
++static int aicx_file_open(struct file *file)
++{
++	const struct dentry *d;
++	bool procfs, sysfs, devtmpfs;
++	bool sensitive_read;
++	bool sensitive_write;
++
++	if (!(aicx_policy_get() & AICX_POLICY_FS_GUARD))
++		return 0;
++	if (!file || !file->f_path.dentry)
++		return 0;
++	d = file->f_path.dentry;
++	procfs = aicx_file_on_fs(file, "proc");
++	sysfs = aicx_file_on_fs(file, "sysfs");
++	devtmpfs = aicx_file_on_fs(file, "devtmpfs");
++	if (!procfs && !sysfs && !devtmpfs)
++		return 0;
++	sensitive_read = aicx_read_fs_guard_file(d, procfs, devtmpfs);
++	sensitive_write = (file->f_mode & FMODE_WRITE) &&
++			  aicx_write_fs_guard_file(d, procfs, sysfs);
++	if (sensitive_read && !aicx_task_has_cap(current, AICX_CAP_RAWIO))
++		return aicx_file_deny(d, AICX_CAP_RAWIO, "kernel file read");
++	if (sensitive_write &&
++	    !aicx_task_has_cap(current, AICX_CAP_KERNEL_FS)) {
++		aicx_audit(AICX_EVT_DENY_FILE, current,
++			   "kernel control file write denied: pid=%d trust=%s missing_cap=%s file=%.*s",
++			   task_pid_nr(current),
++			   aicx_trust_name(aicx_task_trust(current)),
++			   aicx_cap_name(AICX_CAP_KERNEL_FS),
++			   (int)d->d_name.len, d->d_name.name);
++		aicx_stat_inc(AICX_STAT_DENY_FILE);
++		return -EACCES;
++	}
++	if (sensitive_read || sensitive_write)
++		aicx_stat_inc(AICX_STAT_ALLOW);
++	return 0;
++}
++
++static int aicx_perf_event_open(struct perf_event_attr *attr, int type)
++{
++	(void)attr;
++	(void)type;
++	if (!(aicx_policy_get() & AICX_POLICY_PERFMON_GUARD))
++		return 0;
++	if (aicx_task_has_cap(current, AICX_CAP_PERFMON)) {
++		aicx_stat_inc(AICX_STAT_ALLOW);
++		return 0;
++	}
++	return aicx_cap_deny(AICX_CAP_PERFMON, AICX_STAT_DENY_PERFMON,
++			     AICX_EVT_DENY_PERFMON, "perf_event_open");
++}
++
++static int aicx_socket_create(int family, int type, int protocol, int kern)
++{
++	(void)protocol;
++	if (kern)
++		return 0;
++	if (!(aicx_policy_get() & AICX_POLICY_RAWNET_GUARD))
++		return 0;
++	if (family != AF_PACKET && (type & SOCK_TYPE_MASK) != SOCK_RAW)
++		return 0;
++	if (aicx_task_has_cap(current, AICX_CAP_RAWIO)) {
++		aicx_stat_inc(AICX_STAT_ALLOW);
++		return 0;
++	}
++	return aicx_cap_deny(AICX_CAP_RAWIO, AICX_STAT_DENY_RAWNET,
++			     AICX_EVT_DENY_RAWNET, "raw socket");
++}
++
++static struct security_hook_list aicx_hooks[] __ro_after_init = {
++	LSM_HOOK_INIT(task_alloc, aicx_task_alloc),
++	LSM_HOOK_INIT(bprm_committed_creds, aicx_bprm_committed_creds),
++	LSM_HOOK_INIT(ptrace_access_check, aicx_ptrace_access_check),
++	LSM_HOOK_INIT(ptrace_traceme, aicx_ptrace_traceme),
++	LSM_HOOK_INIT(kernel_read_file, aicx_kernel_read_file),
++	LSM_HOOK_INIT(kernel_load_data, aicx_kernel_load_data),
++	LSM_HOOK_INIT(sb_mount, aicx_sb_mount),
++	LSM_HOOK_INIT(sb_remount, aicx_sb_remount),
++	LSM_HOOK_INIT(sb_pivotroot, aicx_sb_pivotroot),
++	LSM_HOOK_INIT(mmap_file, aicx_mmap_file),
++	LSM_HOOK_INIT(file_mprotect, aicx_file_mprotect),
++	LSM_HOOK_INIT(file_open, aicx_file_open),
++	LSM_HOOK_INIT(perf_event_open, aicx_perf_event_open),
++	LSM_HOOK_INIT(socket_create, aicx_socket_create),
++};
++
++static int __init aicx_lsm_init(void)
++{
++	struct aicx_task_security *sec;
++
++	security_add_hooks(aicx_hooks, ARRAY_SIZE(aicx_hooks), "aicx");
++	sec = aicx_cred(current);
++	sec->trust = AICX_TRUST_DEVELOPER;
++	sec->caps = AICX_CAP_ALL;
++	pr_info("AICX: LSM 0.4 (Bastion) initialized, policy=0x%llx\n",
++		aicx_policy_get());
++	return 0;
++}
++
++DEFINE_LSM(aicx) = {
++	.name = "aicx",
++	.init = aicx_lsm_init,
++	.blobs = &aicx_blob_sizes,
++};
+\ No newline at end of file
+--- a/arch/x86/entry/syscalls/syscall_64.tbl
++++ b/arch/x86/entry/syscalls/syscall_64.tbl
+@@ -375,6 +375,13 @@
+ 451	common	cachestat		sys_cachestat
+ 452	common	fchmodat2		sys_fchmodat2
+ 453	64	map_shadow_stack	sys_map_shadow_stack
++548	64	aicx_version		sys_aicx_version
++549	64	aicx_trust_get		sys_aicx_trust_get
++550	64	aicx_trust_set		sys_aicx_trust_set
++551	64	aicx_caps_get		sys_aicx_caps_get
++552	64	aicx_caps_set		sys_aicx_caps_set
++553	64	aicx_policy_get		sys_aicx_policy_get
++554	64	aicx_policy_set		sys_aicx_policy_set
+ 
+ #
+ # Due to a historical design error, certain syscalls are numbered differently
+--- /dev/null
++++ b/arch/x86/configs/aicx_defconfig
+@@ -0,0 +1,308 @@
++CONFIG_WERROR=y
++CONFIG_SYSVIPC=y
++CONFIG_POSIX_MQUEUE=y
++CONFIG_AUDIT=y
++CONFIG_NO_HZ=y
++CONFIG_HIGH_RES_TIMERS=y
++CONFIG_PREEMPT_VOLUNTARY=y
++CONFIG_BSD_PROCESS_ACCT=y
++CONFIG_TASKSTATS=y
++CONFIG_TASK_DELAY_ACCT=y
++CONFIG_TASK_XACCT=y
++CONFIG_TASK_IO_ACCOUNTING=y
++CONFIG_IKCONFIG=y
++CONFIG_IKCONFIG_PROC=y
++CONFIG_LOG_BUF_SHIFT=18
++CONFIG_CGROUPS=y
++CONFIG_BLK_CGROUP=y
++CONFIG_CGROUP_SCHED=y
++CONFIG_CGROUP_PIDS=y
++CONFIG_CGROUP_RDMA=y
++CONFIG_CGROUP_FREEZER=y
++CONFIG_CGROUP_HUGETLB=y
++CONFIG_CPUSETS=y
++CONFIG_CGROUP_DEVICE=y
++CONFIG_CGROUP_CPUACCT=y
++CONFIG_CGROUP_PERF=y
++CONFIG_CGROUP_MISC=y
++CONFIG_CGROUP_DEBUG=y
++CONFIG_BLK_DEV_INITRD=y
++CONFIG_KALLSYMS_ALL=y
++CONFIG_PROFILING=y
++CONFIG_KEXEC=y
++CONFIG_CRASH_DUMP=y
++CONFIG_SMP=y
++CONFIG_IOSF_MBI=y
++CONFIG_HYPERVISOR_GUEST=y
++CONFIG_PARAVIRT=y
++CONFIG_X86_REROUTE_FOR_BROKEN_BOOT_IRQS=y
++CONFIG_X86_MSR=y
++CONFIG_X86_CPUID=y
++CONFIG_NUMA=y
++CONFIG_X86_CHECK_BIOS_CORRUPTION=y
++# CONFIG_MTRR_SANITIZER is not set
++CONFIG_EFI=y
++CONFIG_EFI_STUB=y
++CONFIG_EFI_MIXED=y
++CONFIG_HZ_1000=y
++CONFIG_HIBERNATION=y
++CONFIG_PM_DEBUG=y
++CONFIG_PM_TRACE_RTC=y
++CONFIG_ACPI_VIDEO=y
++CONFIG_ACPI_DOCK=y
++CONFIG_ACPI_BGRT=y
++CONFIG_CPU_FREQ_DEFAULT_GOV_USERSPACE=y
++CONFIG_CPU_FREQ_GOV_ONDEMAND=y
++CONFIG_X86_ACPI_CPUFREQ=y
++CONFIG_IA32_EMULATION=y
++CONFIG_KPROBES=y
++CONFIG_JUMP_LABEL=y
++CONFIG_MODULES=y
++CONFIG_MODULE_UNLOAD=y
++CONFIG_MODULE_FORCE_UNLOAD=y
++CONFIG_BLK_CGROUP_IOLATENCY=y
++CONFIG_BLK_CGROUP_IOCOST=y
++CONFIG_BLK_CGROUP_IOPRIO=y
++CONFIG_BINFMT_MISC=y
++# CONFIG_COMPAT_BRK is not set
++CONFIG_NET=y
++CONFIG_PACKET=y
++CONFIG_PACKET_DIAG=y
++CONFIG_UNIX_DIAG=y
++CONFIG_XFRM_USER=y
++CONFIG_NET_KEY=y
++CONFIG_IP_MULTICAST=y
++CONFIG_IP_ADVANCED_ROUTER=y
++CONFIG_IP_MULTIPLE_TABLES=y
++CONFIG_IP_ROUTE_MULTIPATH=y
++CONFIG_IP_ROUTE_VERBOSE=y
++CONFIG_IP_PNP=y
++CONFIG_IP_PNP_DHCP=y
++CONFIG_IP_PNP_BOOTP=y
++CONFIG_IP_PNP_RARP=y
++CONFIG_IP_MROUTE=y
++CONFIG_IP_PIMSM_V1=y
++CONFIG_IP_PIMSM_V2=y
++CONFIG_SYN_COOKIES=y
++CONFIG_INET_ESP=y
++CONFIG_TCP_CONG_ADVANCED=y
++# CONFIG_TCP_CONG_BIC is not set
++# CONFIG_TCP_CONG_WESTWOOD is not set
++# CONFIG_TCP_CONG_HTCP is not set
++CONFIG_TCP_MD5SIG=y
++CONFIG_INET6_AH=y
++CONFIG_INET6_ESP=y
++CONFIG_NETLABEL=y
++CONFIG_NETWORK_SECMARK=y
++CONFIG_NETFILTER=y
++# CONFIG_NETFILTER_ADVANCED is not set
++CONFIG_NF_CONNTRACK=y
++CONFIG_NF_CONNTRACK_FTP=y
++CONFIG_NF_CONNTRACK_IRC=y
++CONFIG_NF_CONNTRACK_SIP=y
++CONFIG_NF_CT_NETLINK=y
++CONFIG_NF_NAT=y
++CONFIG_NETFILTER_XT_TARGET_CONNSECMARK=y
++CONFIG_NETFILTER_XT_TARGET_NFLOG=y
++CONFIG_NETFILTER_XT_TARGET_SECMARK=y
++CONFIG_NETFILTER_XT_TARGET_TCPMSS=y
++CONFIG_NETFILTER_XT_MATCH_CONNTRACK=y
++CONFIG_NETFILTER_XT_MATCH_POLICY=y
++CONFIG_NETFILTER_XT_MATCH_STATE=y
++CONFIG_IP_NF_IPTABLES=y
++CONFIG_IP_NF_FILTER=y
++CONFIG_IP_NF_TARGET_REJECT=y
++CONFIG_IP_NF_TARGET_MASQUERADE=m
++CONFIG_IP_NF_MANGLE=y
++CONFIG_IP6_NF_IPTABLES=y
++CONFIG_IP6_NF_MATCH_IPV6HEADER=y
++CONFIG_IP6_NF_FILTER=y
++CONFIG_IP6_NF_TARGET_REJECT=y
++CONFIG_IP6_NF_MANGLE=y
++CONFIG_BRIDGE=y
++CONFIG_NET_SCHED=y
++CONFIG_NET_SCH_FQ_CODEL=y
++CONFIG_NET_SCH_FQ=y
++CONFIG_NET_CLS_CGROUP=y
++CONFIG_NET_EMATCH=y
++CONFIG_NET_CLS_ACT=y
++CONFIG_NETLINK_DIAG=y
++CONFIG_CGROUP_NET_PRIO=y
++CONFIG_CFG80211=y
++CONFIG_MAC80211=y
++CONFIG_MAC80211_LEDS=y
++CONFIG_RFKILL=y
++CONFIG_NET_9P=y
++CONFIG_NET_9P_VIRTIO=y
++CONFIG_PCI=y
++CONFIG_PCIEPORTBUS=y
++CONFIG_HOTPLUG_PCI=y
++CONFIG_PCCARD=y
++CONFIG_YENTA=y
++CONFIG_DEVTMPFS=y
++CONFIG_DEVTMPFS_MOUNT=y
++CONFIG_DEBUG_DEVRES=y
++CONFIG_CONNECTOR=y
++CONFIG_SYSFB_SIMPLEFB=y
++CONFIG_BLK_DEV_LOOP=y
++CONFIG_VIRTIO_BLK=y
++CONFIG_BLK_DEV_SD=y
++CONFIG_BLK_DEV_SR=y
++CONFIG_CHR_DEV_SG=y
++CONFIG_SCSI_CONSTANTS=y
++CONFIG_SCSI_SPI_ATTRS=y
++CONFIG_SCSI_VIRTIO=y
++CONFIG_ATA=y
++CONFIG_SATA_AHCI=y
++CONFIG_ATA_PIIX=y
++CONFIG_PATA_AMD=y
++CONFIG_PATA_OLDPIIX=y
++CONFIG_PATA_SCH=y
++CONFIG_ATA_GENERIC=y
++CONFIG_MD=y
++CONFIG_BLK_DEV_MD=y
++CONFIG_BLK_DEV_DM=y
++CONFIG_DM_MIRROR=y
++CONFIG_DM_ZERO=y
++CONFIG_MACINTOSH_DRIVERS=y
++CONFIG_MAC_EMUMOUSEBTN=y
++CONFIG_NETDEVICES=y
++CONFIG_NETCONSOLE=y
++CONFIG_TUN=y
++CONFIG_VETH=y
++CONFIG_VIRTIO_NET=y
++CONFIG_TIGON3=y
++CONFIG_NET_TULIP=y
++CONFIG_E100=y
++CONFIG_E1000=y
++CONFIG_E1000E=y
++CONFIG_SKY2=y
++CONFIG_FORCEDETH=y
++CONFIG_8139TOO=y
++CONFIG_R8169=y
++CONFIG_INPUT_EVDEV=y
++CONFIG_INPUT_JOYSTICK=y
++CONFIG_INPUT_TABLET=y
++CONFIG_INPUT_TOUCHSCREEN=y
++CONFIG_INPUT_MISC=y
++CONFIG_SERIAL_8250=y
++CONFIG_SERIAL_8250_CONSOLE=y
++CONFIG_SERIAL_8250_NR_UARTS=32
++CONFIG_SERIAL_8250_EXTENDED=y
++CONFIG_SERIAL_8250_MANY_PORTS=y
++CONFIG_SERIAL_8250_SHARE_IRQ=y
++CONFIG_SERIAL_8250_DETECT_IRQ=y
++CONFIG_SERIAL_8250_RSA=y
++CONFIG_SERIAL_NONSTANDARD=y
++CONFIG_VIRTIO_CONSOLE=y
++CONFIG_HW_RANDOM=y
++# CONFIG_HW_RANDOM_INTEL is not set
++# CONFIG_HW_RANDOM_AMD is not set
++CONFIG_NVRAM=y
++CONFIG_HPET=y
++# CONFIG_HPET_MMAP is not set
++CONFIG_I2C_I801=y
++CONFIG_WATCHDOG=y
++CONFIG_AGP=y
++CONFIG_AGP_AMD64=y
++CONFIG_AGP_INTEL=y
++CONFIG_DRM=y
++# CONFIG_DRM_FBDEV_EMULATION is not set
++CONFIG_DRM_VMWGFX=y
++CONFIG_DRM_VIRTIO_GPU=y
++CONFIG_DRM_BOCHS=y
++CONFIG_FB=y
++CONFIG_FB_VESA=y
++CONFIG_BACKLIGHT_CLASS_DEVICE=y
++CONFIG_FRAMEBUFFER_CONSOLE=y
++CONFIG_SOUND=y
++CONFIG_SND=y
++CONFIG_SND_HRTIMER=y
++CONFIG_SND_SEQUENCER=y
++CONFIG_SND_SEQ_DUMMY=y
++CONFIG_SND_HDA_INTEL=y
++CONFIG_SND_HDA_HWDEP=y
++CONFIG_HIDRAW=y
++CONFIG_HID_GYRATION=y
++CONFIG_LOGITECH_FF=y
++CONFIG_HID_NTRIG=y
++CONFIG_HID_PANTHERLORD=y
++CONFIG_PANTHERLORD_FF=y
++CONFIG_HID_PETALYNX=y
++CONFIG_HID_SAMSUNG=y
++CONFIG_HID_SONY=y
++CONFIG_HID_SUNPLUS=y
++CONFIG_HID_TOPSEED=y
++CONFIG_HID_PID=y
++CONFIG_USB_HIDDEV=y
++CONFIG_USB=y
++CONFIG_USB_ANNOUNCE_NEW_DEVICES=y
++CONFIG_USB_MON=y
++CONFIG_USB_XHCI_HCD=y
++CONFIG_USB_EHCI_HCD=y
++CONFIG_USB_OHCI_HCD=y
++CONFIG_USB_UHCI_HCD=y
++CONFIG_USB_PRINTER=y
++CONFIG_USB_STORAGE=y
++CONFIG_RTC_CLASS=y
++# CONFIG_RTC_HCTOSYS is not set
++CONFIG_DMADEVICES=y
++CONFIG_VIRTIO_PCI=y
++CONFIG_VIRTIO_INPUT=y
++CONFIG_ACPI_WMI=y
++CONFIG_EEEPC_LAPTOP=y
++CONFIG_AMD_IOMMU=y
++CONFIG_INTEL_IOMMU=y
++# CONFIG_INTEL_IOMMU_DEFAULT_ON is not set
++CONFIG_EXT4_FS=y
++CONFIG_EXT4_FS_POSIX_ACL=y
++CONFIG_EXT4_FS_SECURITY=y
++CONFIG_FANOTIFY=y
++CONFIG_FANOTIFY_ACCESS_PERMISSIONS=y
++CONFIG_QUOTA=y
++CONFIG_QUOTA_NETLINK_INTERFACE=y
++CONFIG_QFMT_V2=y
++CONFIG_AUTOFS_FS=y
++CONFIG_ISO9660_FS=y
++CONFIG_JOLIET=y
++CONFIG_ZISOFS=y
++CONFIG_MSDOS_FS=y
++CONFIG_VFAT_FS=y
++CONFIG_PROC_KCORE=y
++CONFIG_TMPFS=y
++CONFIG_TMPFS_POSIX_ACL=y
++CONFIG_HUGETLBFS=y
++CONFIG_SQUASHFS=y
++CONFIG_SQUASHFS_XZ=y
++CONFIG_NFS_FS=y
++CONFIG_NFS_V3_ACL=y
++CONFIG_NFS_V4=y
++CONFIG_ROOT_NFS=y
++CONFIG_9P_FS=y
++CONFIG_NLS_DEFAULT="utf8"
++CONFIG_NLS_CODEPAGE_437=y
++CONFIG_NLS_CODEPAGE_936=y
++CONFIG_NLS_ASCII=y
++CONFIG_NLS_ISO8859_1=y
++CONFIG_NLS_UTF8=y
++CONFIG_PERSISTENT_KEYRINGS=y
++CONFIG_SECURITY=y
++CONFIG_SECURITYFS=y
++CONFIG_SECURITY_NETWORK=y
++CONFIG_LSM="aicx"
++CONFIG_CRYPTO_XTS=y
++CONFIG_CRYPTO_CHACHA20POLY1305=y
++CONFIG_CRYPTO_USER_API_HASH=y
++CONFIG_CRYPTO_USER_API_SKCIPHER=y
++CONFIG_CRYPTO_USER_API_RNG=y
++CONFIG_CRYPTO_USER_API_AEAD=y
++CONFIG_PRINTK_TIME=y
++CONFIG_DEBUG_KERNEL=y
++CONFIG_MAGIC_SYSRQ=y
++CONFIG_DEBUG_WX=y
++CONFIG_DEBUG_STACK_USAGE=y
++CONFIG_SCHEDSTATS=y
++CONFIG_BLK_DEV_IO_TRACE=y
++CONFIG_PROVIDE_OHCI1394_DMA_INIT=y
++CONFIG_EARLY_PRINTK_DBGP=y
++CONFIG_DEBUG_BOOT_PARAMS=y

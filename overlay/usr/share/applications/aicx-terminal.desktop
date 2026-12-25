@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=终端
+Name[zh_CN]=终端
+GenericName=终端模拟器
+Comment=打开 AICX 底层终端
+Exec=/usr/bin/aicx term
+Icon=aicx-terminal
+Terminal=false
+Categories=System;TerminalEmulator;
+StartupNotify=true
+StartupWMClass=XTerm

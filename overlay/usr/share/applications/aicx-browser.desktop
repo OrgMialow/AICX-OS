@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=AICX 浏览器
+Name[zh_CN]=AICX 浏览器
+GenericName=网页浏览器
+Comment=轻量快速的 AICX 浏览器，支持页面定制与安全哨兵
+Exec=/usr/bin/aicx-browser %U
+Icon=aicx-browser
+Terminal=false
+Categories=Network;WebBrowser;
+StartupNotify=true
+StartupWMClass=AICX
+MimeType=text/html;x-scheme-handler/http;x-scheme-handler/https;

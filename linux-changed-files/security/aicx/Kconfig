@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-2.0-only
+config SECURITY_AICX
+	bool "AICX object trust layer"
+	depends on SECURITY
+	default y
+	help
+	  AICX is a small Linux Security Module that provides a per-task
+	  trust level (untrusted, user, developer), restricts ptrace and
+	  kernel module loading across trust boundaries, keeps an audit
+	  ring, and exposes state through /proc/aicx and AICX syscalls
+	  548..550.  It is part of the AICX Linux kernel patch set.
+
+	  If unsure, say Y.

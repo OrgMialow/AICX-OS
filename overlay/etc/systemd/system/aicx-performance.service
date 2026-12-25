@@ -1,0 +1,11 @@
+[Unit]
+Description=AICX performance profile (CPU governor + I/O scheduler hints)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do [ -w "$g" ] && echo performance > "$g" || true; done; for q in /sys/block/*/queue/scheduler; do [ -w "$q" ] && (echo mq-deadline > "$q" 2>/dev/null || echo none > "$q" 2>/dev/null) || true; done'
+
+[Install]
+WantedBy=multi-user.target

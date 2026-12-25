@@ -1,0 +1,56 @@
+# AICX 桌面底部任务栏（轻量 LXPanel · 类 Windows 10 布局）
+Global {
+    edge=bottom
+    allign=left
+    margin=0
+    widthtype=percent
+    width=100
+    height=56
+    transparent=0
+    tintcolor=#070b14
+    alpha=0
+    setdocktype=1
+    setpartialstrut=1
+    usefontcolor=1
+    fontcolor=#e2e8f0
+    usefontsize=1
+    fontsize=11
+    background=1
+    backgroundfile=/usr/share/lxpanel/images/aicx-panel.png
+}
+
+Plugin {
+    type = menu
+    Config {
+        image=/usr/share/lxpanel/images/aicx-menu-taskbar.png
+        system {
+        }
+    }
+}
+
+Plugin {
+    type = taskbar
+    expand=1
+    Config {
+        tooltips=1
+        IconsOnly=0
+        AcceptSkipPager=1
+        ShowIconified=1
+        ShowMapped=1
+        ShowAllDesks=0
+        UseMouseWheel=1
+        UseUrgencyHint=1
+        FlatButton=1
+        MaxTaskWidth=260
+        spacing=2
+    }
+}
+
+Plugin {
+    type = dclock
+    Config {
+        ClockFmt=%H:%M
+        TooltipFmt=%Y年%m月%d日 %A
+        BoldFont=0
+    }
+}
